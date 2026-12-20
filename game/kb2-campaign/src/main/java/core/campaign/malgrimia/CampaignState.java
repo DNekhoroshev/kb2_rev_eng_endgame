@@ -39,10 +39,12 @@ public final class CampaignState {
     public String contractId;
     /** Последний предложенный замок в очереди контрактов (индекс в списке крепостей, -1 — ещё не предлагали). */
     public int contractCursor = -1;
-    /** Корабль у берега: клетка и исходный код клетки под ним (аналог 70D4/70D5/70D6 и D18B). */
+    /** В плавании координаты совпадают с героем, на стоянке shipUnder хранит тайл под кораблём. */
     public int shipX = -1;
     public int shipY = -1;
     public int shipUnder;
+    /** Аналог DS:0D4E. В плавании на карте остаётся рельеф, корабль рисуется вместе с героем. */
+    public boolean aboardShip;
     /** Заклинание каждого города (индекс {@link core.model.Spell}) — назначается при старте похода. */
     public Map<String, Integer> townSpells = new LinkedHashMap<>();
     /** Текущий запас работников города: плотники, лесорубы, землекопы, камнетесы (порядок экрана). */

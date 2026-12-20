@@ -28,6 +28,7 @@ class ViewAssetsTest {
         assertNotNull(assets.tileSprite(0x00));
         assertNotNull(assets.tileSprite(0x06));
         assertNotNull(assets.tileSprite(0x0E), "корабль у берега");
+        assertNotNull(assets.tileSprite(0x0F), "герой в лодке");
         assertNotNull(assets.tileSprite(0x3F));
         assertNotNull(assets.tileSprite(0x2F));
         assertNotNull(assets.tileSprite(0x4F));

@@ -65,6 +65,7 @@ public final class CampaignSave {
         public int shipX = -1;
         public int shipY = -1;
         public int shipUnder;
+        public boolean aboardShip;
         public Map<String, Integer> townSpells = new LinkedHashMap<>();
         public Map<String, int[]> townWorkers = new LinkedHashMap<>();
         public String marketTown;
@@ -141,6 +142,7 @@ public final class CampaignSave {
         d.shipX = s.shipX;
         d.shipY = s.shipY;
         d.shipUnder = s.shipUnder;
+        d.aboardShip = s.aboardShip;
         d.townSpells = new LinkedHashMap<>(s.townSpells);
         d.townWorkers = new LinkedHashMap<>();
         for (Map.Entry<String, int[]> e : s.townWorkers.entrySet()) {
@@ -224,6 +226,7 @@ public final class CampaignSave {
         s.shipX = d.shipX;
         s.shipY = d.shipY;
         s.shipUnder = d.shipUnder;
+        s.aboardShip = d.aboardShip;
         s.townSpells = d.townSpells != null ? new LinkedHashMap<>(d.townSpells) : new LinkedHashMap<>();
         s.townWorkers = new LinkedHashMap<>();
         if (d.townWorkers != null) {

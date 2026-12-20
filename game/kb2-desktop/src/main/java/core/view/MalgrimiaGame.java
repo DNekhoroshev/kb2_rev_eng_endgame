@@ -14,6 +14,7 @@ import core.campaign.malgrimia.CampaignState;
 import core.campaign.malgrimia.Content;
 import core.campaign.malgrimia.EntryGate;
 import core.campaign.malgrimia.Garrisons;
+import core.campaign.malgrimia.MapViewport;
 import core.legacy.ImportedGame;
 import core.legacy.LegacyResources;
 import core.legacy.SaveImporter;
@@ -317,6 +318,10 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     }
 
     private void selectWorker(Campaign.Worker w) {
+        if (campaign.isAboardShip()) {
+            statusMessage = "Сначала высадитесь на берег";
+            return;
+        }
         if (campaign.workerCount(w) <= 0) {
             statusMessage = "Нет свободных работников: " + workerName(w);
             return;
@@ -1093,10 +1098,11 @@ public final class MalgrimiaGame extends ApplicationAdapter {
 
     private void drawMap() {
         canvas.clear(0x000000);
-        int camX = Math.max(0, Math.min(WorldMap.SIZE - 5, campaign.x() - 2));
-        int camY = Math.max(0, Math.min(WorldMap.SIZE - 5, campaign.y() - 2));
-        for (int row = 0; row < 5; row++) {
-            for (int col = 0; col < 5; col++) {
+        MapViewport view = MapViewport.at(campaign.x(), campaign.y());
+        int camX = view.x();
+        int camY = view.y();
+        for (int row = 0; row < MapViewport.SIZE; row++) {
+            for (int col = 0; col < MapViewport.SIZE; col++) {
                 int wx = camX + col;
                 int wy = camY + row;
                 drawTile(campaign.tileAt(wx, wy), col * 96, row * 60);
@@ -1110,7 +1116,7 @@ public final class MalgrimiaGame extends ApplicationAdapter {
                 }
                 int sx = o.x() - camX;
                 int sy = o.y() - camY;
-                if (sx < 0 || sy < 0 || sx >= 5 || sy >= 5) {
+                if (sx < 0 || sy < 0 || sx >= MapViewport.SIZE || sy >= MapViewport.SIZE) {
                     continue;
                 }
                 int px = sx * 96 + 38;
@@ -1128,8 +1134,9 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         // герой
         int hx = campaign.x() - camX;
         int hy = campaign.y() - camY;
-        if (hx >= 0 && hy >= 0 && hx < 5 && hy < 5) {
-            canvas.blitSprite(assets.tileSprite(0x06), hx * 96, hy * 60, 96, 60, true);
+        if (hx >= 0 && hy >= 0 && hx < MapViewport.SIZE && hy < MapViewport.SIZE) {
+            int heroSprite = campaign.isAboardShip() ? 0x0F : 0x06;
+            canvas.blitSprite(assets.tileSprite(heroSprite), hx * 96, hy * 60, 96, 60, true);
         }
         drawMapPanel(camX, camY);
         drawMapBottom();
@@ -1146,14 +1153,18 @@ public final class MalgrimiaGame extends ApplicationAdapter {
 
     private void drawTile(int code, int x, int y) {
         if (code == WorldMap.SHIP) {
-            // корабль у берега (оригинальный тайл 0x0E) — спрайт нулевого банка поверх воды
-            canvas.fillRect(x, y, 96, 60, 0x0000AA);
+            // Стоящий корабль накладывается на исходную воду или мост.
+            drawTerrain(campaign.state().shipUnder, x, y);
             Assets.Sprite ship = assets.tileSprite(code);
             if (ship != null) {
                 canvas.blitSprite(ship, x, y, 96, 60, true);
             }
-            return;
+        } else {
+            drawTerrain(code, x, y);
         }
+    }
+
+    private void drawTerrain(int code, int x, int y) {
         if (code == WorldMap.BLACK_ROCK || code == WorldMap.LOCKED_GATE || code == WorldMap.DEEP_WATER) {
             canvas.fillRect(x, y, 96, 60, 0x222222);
             Assets.Sprite sp = assets.tileSprite(code);
@@ -1244,11 +1255,19 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         y += 10;
         canvas.text("Землекопы " + h.workers.diggers, x, y, Canvas.WHITE);
         y += 14;
-        canvas.text("Стрелки - идти", x, y, Canvas.GRAY);
-        y += 10;
-        canvas.text("C/L/S/D + стрелка", x, y, Canvas.GRAY);
-        y += 10;
-        canvas.text(" - работник", x, y, Canvas.GRAY);
+        if (campaign.isAboardShip()) {
+            canvas.text("На корабле", x, y, Canvas.CYAN);
+            y += 10;
+            canvas.text("Стрелки - плыть", x, y, Canvas.GRAY);
+            y += 10;
+            canvas.text("К берегу - выйти", x, y, Canvas.GRAY);
+        } else {
+            canvas.text("Стрелки - идти", x, y, Canvas.GRAY);
+            y += 10;
+            canvas.text("C/L/S/D + стрелка", x, y, Canvas.GRAY);
+            y += 10;
+            canvas.text(" - работник", x, y, Canvas.GRAY);
+        }
         y += 10;
         canvas.text("F5 - сохранить", x, y, Canvas.GRAY);
         y += 10;

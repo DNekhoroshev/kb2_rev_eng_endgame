@@ -297,6 +297,10 @@ public final class Campaign {
         for (String id : state.openGates) {
             openGateTiles(id);
         }
+        // Открытая переправа при загрузке могла перекрыть стоящий на мосту корабль.
+        if (hasShip() && !isAboardShip()) {
+            setTile(state.shipX, state.shipY, WorldMap.SHIP);
+        }
     }
 
     private void loadMapFromState() {
@@ -423,7 +427,17 @@ public final class Campaign {
         int code = tileAt(nx, ny);
         Content.MapObject obj = objectAt(nx, ny);
 
+        if (code == WorldMap.SHIP && nx == state.shipX && ny == state.shipY && !isAboardShip()) {
+            return boardShip();
+        }
+        if (isAboardShip() && isNavigableWater(code)) {
+            return sailTo(nx, ny);
+        }
+
         if (code == WorldMap.CASTLE_GATE && obj != null) {
+            if (isAboardShip()) {
+                return blocked("Сначала высадитесь на берег");
+            }
             if (dx != 0 || dy != -1) {
                 return blocked("Вход в ворота только снизу");
             }
@@ -446,10 +460,14 @@ public final class Campaign {
             }
         }
         if (!isWalkable(code)) {
-            return blocked(blockedReason(code));
+            return blocked(isAboardShip() ? "Здесь корабль пройти не может" : blockedReason(code));
         }
         // В город и жилище герой не входит: открывается диалог, а после его закрытия герой остаётся на месте.
         boolean stays = obj != null && ("town".equals(obj.type()) || "dwelling".equals(obj.type()));
+        boolean landing = !stays && isAboardShip();
+        if (landing) {
+            disembark();
+        }
         if (!stays) {
             state.x = nx;
             state.y = ny;
@@ -463,8 +481,8 @@ public final class Campaign {
                 return res;
             }
         }
-        lastMessage = "";
-        return new MoveResult(Outcome.MOVED, null, "");
+        lastMessage = landing ? "Вы высадились на берег" : "";
+        return new MoveResult(Outcome.MOVED, null, lastMessage);
     }
 
     private MoveResult interact(Content.MapObject obj) {
@@ -572,7 +590,7 @@ public final class Campaign {
             return "Горы непроходимы — нужны камнетесы";
         }
         if (code >= 0x30 && code <= 0x3F) {
-            return "Вода — нужны плотники";
+            return "Вода — нужен корабль или плотники";
         }
         return "Путь закрыт";
     }
@@ -605,6 +623,10 @@ public final class Campaign {
     /** Применяет работника к соседней клетке в направлении (dx, dy); тратит работника и 1 единицу времени. */
     public boolean useWorker(Worker w, int dx, int dy) {
         if (over() || Math.abs(dx) + Math.abs(dy) != 1) {
+            return false;
+        }
+        if (isAboardShip()) {
+            lastMessage = "Сначала высадитесь на берег";
             return false;
         }
         if (workerCount(w) <= 0) {
@@ -759,9 +781,76 @@ public final class Campaign {
         return state.shipX >= 0 && state.shipY >= 0;
     }
 
+    public boolean isAboardShip() {
+        return state.aboardShip;
+    }
+
+    /** FUN_1000_14a6: при посадке убираем стоящий корабль, восстанавливая воду или мост. */
+    private MoveResult boardShip() {
+        setTile(state.shipX, state.shipY, state.shipUnder);
+        state.aboardShip = true;
+        return moveShip(state.shipX, state.shipY, "Вы сели на корабль");
+    }
+
+    private MoveResult sailTo(int nx, int ny) {
+        if (!landVisibleFrom(nx, ny)) {
+            return blocked("Нельзя терять берег из виду!");
+        }
+        return moveShip(nx, ny, "");
+    }
+
+    private MoveResult moveShip(int x, int y, String message) {
+        state.x = state.shipX = x;
+        state.y = state.shipY = y;
+        if (!spendStep(tileAt(x, y))) {
+            return new MoveResult(Outcome.GAME_OVER, null, lastMessage);
+        }
+        lastMessage = message;
+        return new MoveResult(Outcome.MOVED, null, message);
+    }
+
+    /** FUN_1968_3988: при высадке оставляем корабль на покидаемой клетке. */
+    private void disembark() {
+        state.aboardShip = false;
+        moorShip(state.x, state.y);
+    }
+
+    private void moorShip(int x, int y) {
+        state.shipX = x;
+        state.shipY = y;
+        state.shipUnder = tileAt(x, y);
+        setTile(x, y, WorldMap.SHIP);
+    }
+
+    private static boolean isNavigableWater(int code) {
+        return WorldMap.bank(code) == WorldMap.bank(WorldMap.WATER);
+    }
+
+    private static boolean isLand(int code) {
+        return !isNavigableWater(code) && code != WorldMap.DEEP_WATER
+                && code != WorldMap.BRIDGE && code != WorldMap.SHIP;
+    }
+
+    /** [НОВОЕ] Для шага по воде проверяем берег в будущем окне, включая его углы. */
+    private boolean landVisibleFrom(int nx, int ny) {
+        MapViewport view = MapViewport.at(nx, ny);
+        for (int y = view.y(); y < view.y() + MapViewport.SIZE; y++) {
+            for (int x = view.x(); x < view.x() + MapViewport.SIZE; x++) {
+                if (isLand(tileAt(x, y))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Купить корабль ($500) у города или отменить его. Пункт меню общий для всех городов. */
     public boolean toggleShip(String townId) {
         if (over()) {
+            return false;
+        }
+        if (isAboardShip()) {
+            lastMessage = "Нельзя отменить корабль во время плавания";
             return false;
         }
         if (hasShip()) {
@@ -789,11 +878,7 @@ public final class Campaign {
             return false;
         }
         h.gold -= SHIP_PRICE;
-        state.shipUnder = tileAt(spot[0], spot[1]);
-        state.shipX = spot[0];
-        state.shipY = spot[1];
-        setTile(spot[0], spot[1], WorldMap.SHIP);
-        syncAround(spot[0], spot[1]);
+        moorShip(spot[0], spot[1]);
         lastMessage = "Корабль куплен за " + SHIP_PRICE;
         return true;
     }
@@ -804,7 +889,7 @@ public final class Campaign {
             for (int dy = -1; dy <= 1; dy++) {
                 int x = cx + dx;
                 int y = cy + dy;
-                if (WorldMap.inside(x, y) && tileAt(x, y) > 0x2F && tileAt(x, y) < 0x40) {
+                if (WorldMap.inside(x, y) && isNavigableWater(tileAt(x, y))) {
                     return new int[]{x, y};
                 }
             }
