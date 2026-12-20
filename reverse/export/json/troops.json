@@ -1,0 +1,632 @@
+[
+ {
+  "id": 0,
+  "name": "КРЕСТЬЯНЕ",
+  "cost": 50,
+  "moves": 1,
+  "flags_hex": "20",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 0,
+  "word_a": 2,
+  "word_b": 1,
+  "sprite": {
+   "file": "ARMY0.PIC",
+   "frames": [
+    0,
+    1,
+    2
+   ]
+  },
+  "raw": "3200012002000100"
+ },
+ {
+  "id": 1,
+  "name": "ЛЕШИИ",
+  "cost": 100,
+  "moves": 1,
+  "flags_hex": "A0",
+  "flies?": true,
+  "retaliations?": 1,
+  "shots?": 0,
+  "word_a": 8,
+  "word_b": 3,
+  "sprite": {
+   "file": "ARMY0.PIC",
+   "frames": [
+    3,
+    4,
+    5
+   ]
+  },
+  "raw": "640001a008000300"
+ },
+ {
+  "id": 2,
+  "name": "ТУЗЕМЦЫ",
+  "cost": 60,
+  "moves": 2,
+  "flags_hex": "2A",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 10,
+  "word_a": 5,
+  "word_b": 1,
+  "sprite": {
+   "file": "ARMY0.PIC",
+   "frames": [
+    6,
+    7,
+    8
+   ]
+  },
+  "raw": "3c00022a05000100"
+ },
+ {
+  "id": 3,
+  "name": "СКЕЛЕТЫ",
+  "cost": 85,
+  "moves": 2,
+  "flags_hex": "40",
+  "flies?": false,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 8,
+  "word_b": 2,
+  "sprite": {
+   "file": "ARMY0.PIC",
+   "frames": [
+    9,
+    10,
+    11
+   ]
+  },
+  "raw": "5500024008000200"
+ },
+ {
+  "id": 4,
+  "name": "КАБАНЫ",
+  "cost": 75,
+  "moves": 3,
+  "flags_hex": "20",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 0,
+  "word_a": 7,
+  "word_b": 2,
+  "sprite": {
+   "file": "ARMY0.PIC",
+   "frames": [
+    12,
+    13,
+    14
+   ]
+  },
+  "raw": "4b00032007000200"
+ },
+ {
+  "id": 5,
+  "name": "ЭЛЬФЫ",
+  "cost": 200,
+  "moves": 2,
+  "flags_hex": "34",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 20,
+  "word_a": 18,
+  "word_b": 6,
+  "sprite": {
+   "file": "ARMY1.PIC",
+   "frames": [
+    0,
+    1,
+    2
+   ]
+  },
+  "raw": "c800023412000600"
+ },
+ {
+  "id": 6,
+  "name": "ВИТЯЗИ",
+  "cost": 300,
+  "moves": 1,
+  "flags_hex": "20",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 0,
+  "word_a": 25,
+  "word_b": 8,
+  "sprite": {
+   "file": "ARMY1.PIC",
+   "frames": [
+    3,
+    4,
+    5
+   ]
+  },
+  "raw": "2c01012019000800"
+ },
+ {
+  "id": 7,
+  "name": "ЗОМБИ",
+  "cost": 250,
+  "moves": 1,
+  "flags_hex": "40",
+  "flies?": false,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 22,
+  "word_b": 6,
+  "sprite": {
+   "file": "ARMY1.PIC",
+   "frames": [
+    6,
+    7,
+    8
+   ]
+  },
+  "raw": "fa00014016000600"
+ },
+ {
+  "id": 8,
+  "name": "ГОРИЛЛЫ",
+  "cost": 200,
+  "moves": 2,
+  "flags_hex": "20",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 0,
+  "word_a": 20,
+  "word_b": 6,
+  "sprite": {
+   "file": "ARMY1.PIC",
+   "frames": [
+    9,
+    10,
+    11
+   ]
+  },
+  "raw": "c800022014000600"
+ },
+ {
+  "id": 9,
+  "name": "КАРЛИКИ",
+  "cost": 200,
+  "moves": 1,
+  "flags_hex": "20",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 0,
+  "word_a": 20,
+  "word_b": 6,
+  "sprite": {
+   "file": "ARMY1.PIC",
+   "frames": [
+    12,
+    13,
+    14
+   ]
+  },
+  "raw": "c800012014000600"
+ },
+ {
+  "id": 10,
+  "name": "ДРУИДЫ",
+  "cost": 500,
+  "moves": 3,
+  "flags_hex": "25",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 5,
+  "word_a": 60,
+  "word_b": 22,
+  "sprite": {
+   "file": "ARMY2.PIC",
+   "frames": [
+    0,
+    1,
+    2
+   ]
+  },
+  "raw": "f40103253c001600"
+ },
+ {
+  "id": 11,
+  "name": "ЛЬВЫ",
+  "cost": 800,
+  "moves": 4,
+  "flags_hex": "20",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 0,
+  "word_a": 70,
+  "word_b": 22,
+  "sprite": {
+   "file": "ARMY2.PIC",
+   "frames": [
+    3,
+    4,
+    5
+   ]
+  },
+  "raw": "2003042046001600"
+ },
+ {
+  "id": 12,
+  "name": "ПРИЗРАКИ",
+  "cost": 600,
+  "moves": 3,
+  "flags_hex": "20",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 0,
+  "word_a": 70,
+  "word_b": 15,
+  "sprite": {
+   "file": "ARMY2.PIC",
+   "frames": [
+    6,
+    7,
+    8
+   ]
+  },
+  "raw": "5802032046000f00"
+ },
+ {
+  "id": 13,
+  "name": "КАННИБАЛЫ",
+  "cost": 700,
+  "moves": 2,
+  "flags_hex": "20",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 0,
+  "word_a": 60,
+  "word_b": 30,
+  "sprite": {
+   "file": "ARMY2.PIC",
+   "frames": [
+    9,
+    10,
+    11
+   ]
+  },
+  "raw": "bc0202203c001e00"
+ },
+ {
+  "id": 14,
+  "name": "ТРОЛИ",
+  "cost": 1000,
+  "moves": 1,
+  "flags_hex": "60",
+  "flies?": false,
+  "retaliations?": 3,
+  "shots?": 0,
+  "word_a": 100,
+  "word_b": 25,
+  "sprite": {
+   "file": "ARMY2.PIC",
+   "frames": [
+    12,
+    13,
+    14
+   ]
+  },
+  "raw": "e803016064001900"
+ },
+ {
+  "id": 15,
+  "name": "ЗМЕИ",
+  "cost": 1500,
+  "moves": 1,
+  "flags_hex": "20",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 0,
+  "word_a": 70,
+  "word_b": 65,
+  "sprite": {
+   "file": "ARMY3.PIC",
+   "frames": [
+    0,
+    1,
+    2
+   ]
+  },
+  "raw": "dc05012046004100"
+ },
+ {
+  "id": 16,
+  "name": "СЛОНЫ",
+  "cost": 2000,
+  "moves": 1,
+  "flags_hex": "40",
+  "flies?": false,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 130,
+  "word_b": 50,
+  "sprite": {
+   "file": "ARMY3.PIC",
+   "frames": [
+    3,
+    4,
+    5
+   ]
+  },
+  "raw": "d007014082003200"
+ },
+ {
+  "id": 17,
+  "name": "ВАМПИРЫ",
+  "cost": 2000,
+  "moves": 1,
+  "flags_hex": "C0",
+  "flies?": true,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 110,
+  "word_b": 40,
+  "sprite": {
+   "file": "ARMY3.PIC",
+   "frames": [
+    6,
+    7,
+    8
+   ]
+  },
+  "raw": "d00701c06e002800"
+ },
+ {
+  "id": 18,
+  "name": "ГИГАНТЫ",
+  "cost": 3000,
+  "moves": 2,
+  "flags_hex": "28",
+  "flies?": false,
+  "retaliations?": 1,
+  "shots?": 8,
+  "word_a": 120,
+  "word_b": 45,
+  "sprite": {
+   "file": "ARMY3.PIC",
+   "frames": [
+    9,
+    10,
+    11
+   ]
+  },
+  "raw": "b80b022878002d00"
+ },
+ {
+  "id": 19,
+  "name": "РЫЦАРИ",
+  "cost": 3000,
+  "moves": 1,
+  "flags_hex": "40",
+  "flies?": false,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 150,
+  "word_b": 55,
+  "sprite": {
+   "file": "ARMY3.PIC",
+   "frames": [
+    12,
+    13,
+    14
+   ]
+  },
+  "raw": "b80b014096003700"
+ },
+ {
+  "id": 20,
+  "name": "КЕНТАВРЫ",
+  "cost": 5000,
+  "moves": 3,
+  "flags_hex": "4A",
+  "flies?": false,
+  "retaliations?": 2,
+  "shots?": 10,
+  "word_a": 400,
+  "word_b": 200,
+  "sprite": {
+   "file": "ARMY4.PIC",
+   "frames": [
+    0,
+    1,
+    2
+   ]
+  },
+  "raw": "8813034a9001c800"
+ },
+ {
+  "id": 21,
+  "name": "ДИНОЗАВРЫ",
+  "cost": 5000,
+  "moves": 2,
+  "flags_hex": "40",
+  "flies?": false,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 450,
+  "word_b": 200,
+  "sprite": {
+   "file": "ARMY4.PIC",
+   "frames": [
+    3,
+    4,
+    5
+   ]
+  },
+  "raw": "88130240c201c800"
+ },
+ {
+  "id": 22,
+  "name": "ДЕМОНЫ",
+  "cost": 7000,
+  "moves": 1,
+  "flags_hex": "C0",
+  "flies?": true,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 500,
+  "word_b": 200,
+  "sprite": {
+   "file": "ARMY4.PIC",
+   "frames": [
+    6,
+    7,
+    8
+   ]
+  },
+  "raw": "581b01c0f401c800"
+ },
+ {
+  "id": 23,
+  "name": "ДРАКОНЫ",
+  "cost": 10000,
+  "moves": 1,
+  "flags_hex": "E0",
+  "flies?": true,
+  "retaliations?": 3,
+  "shots?": 0,
+  "word_a": 1000,
+  "word_b": 250,
+  "sprite": {
+   "file": "ARMY4.PIC",
+   "frames": [
+    9,
+    10,
+    11
+   ]
+  },
+  "raw": "102701e0e803fa00"
+ },
+ {
+  "id": 24,
+  "name": "ЦИКЛОПЫ",
+  "cost": 8000,
+  "moves": 2,
+  "flags_hex": "40",
+  "flies?": false,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 600,
+  "word_b": 400,
+  "sprite": {
+   "file": "ARMY4.PIC",
+   "frames": [
+    12,
+    13,
+    14
+   ]
+  },
+  "raw": "401f024058029001"
+ },
+ {
+  "id": 25,
+  "name": "МУРЛАНТЫ1",
+  "cost": 10,
+  "moves": 1,
+  "flags_hex": "40",
+  "flies?": false,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 10,
+  "word_b": 10,
+  "sprite": {
+   "file": "ARMY5.PIC",
+   "frames": [
+    0,
+    1,
+    2
+   ]
+  },
+  "raw": "0a0001400a000a00"
+ },
+ {
+  "id": 26,
+  "name": "МУРЛАНТЫ2",
+  "cost": 10,
+  "moves": 1,
+  "flags_hex": "40",
+  "flies?": false,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 10,
+  "word_b": 10,
+  "sprite": {
+   "file": "ARMY5.PIC",
+   "frames": [
+    3,
+    4,
+    5
+   ]
+  },
+  "raw": "0a0001400a000a00"
+ },
+ {
+  "id": 27,
+  "name": "МУРЛАНТЫ3",
+  "cost": 10,
+  "moves": 1,
+  "flags_hex": "40",
+  "flies?": false,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 10,
+  "word_b": 10,
+  "sprite": {
+   "file": "ARMY5.PIC",
+   "frames": [
+    6,
+    7,
+    8
+   ]
+  },
+  "raw": "0a0001400a000a00"
+ },
+ {
+  "id": 28,
+  "name": "МУРЛАНТЫ4",
+  "cost": 10,
+  "moves": 1,
+  "flags_hex": "40",
+  "flies?": false,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 10,
+  "word_b": 10,
+  "sprite": {
+   "file": "ARMY5.PIC",
+   "frames": [
+    9,
+    10,
+    11
+   ]
+  },
+  "raw": "0a0001400a000a00"
+ },
+ {
+  "id": 29,
+  "name": "МУРЛАНТЫ5",
+  "cost": 10,
+  "moves": 1,
+  "flags_hex": "40",
+  "flies?": false,
+  "retaliations?": 2,
+  "shots?": 0,
+  "word_a": 10,
+  "word_b": 10,
+  "sprite": {
+   "file": "ARMY5.PIC",
+   "frames": [
+    12,
+    13,
+    14
+   ]
+  },
+  "raw": "0a0001400a000a00"
+ }
+]

@@ -1,0 +1,7 @@
+[
+ {"id":30,"name":"НАЯДЫ","cost":4500,"moves":3,"flying":false,"retaliations":1,"shots":12,"hp":350,"attack":150,"shield":0,"lifeWeeks":0,"abilities":[]},
+ {"id":31,"name":"ТРИТОНЫ","cost":8000,"moves":2,"flying":false,"retaliations":2,"shots":0,"hp":700,"attack":260,"shield":0,"lifeWeeks":0,"abilities":[]},
+ {"id":32,"name":"МОРОКИ","cost":7500,"moves":2,"flying":true,"retaliations":1,"shots":0,"hp":450,"attack":220,"shield":0,"lifeWeeks":0,"abilities":["NO_RETALIATION"]},
+ {"id":33,"name":"КРАКЕНЫ","cost":14000,"moves":1,"flying":false,"retaliations":3,"shots":0,"hp":1500,"attack":420,"shield":0,"lifeWeeks":0,"abilities":["BINDING"]},
+ {"id":40,"name":"УНДИН","cost":0,"moves":1,"flying":false,"retaliations":3,"shots":0,"hp":1,"attack":1,"shield":1,"lifeWeeks":0,"abilities":["INFECTION_IMMUNE","POISON_IMMUNE","MIN_KILL_IMMUNE"]}
+]

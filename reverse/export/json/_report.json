@@ -1,0 +1,530 @@
+{
+ "TITL.PIC": {
+  "type": "screen",
+  "planes": [
+   {
+    "plane": 3,
+    "stored": 20179,
+    "mode": "rle"
+   },
+   {
+    "plane": 2,
+    "stored": 17608,
+    "mode": "rle"
+   },
+   {
+    "plane": 1,
+    "stored": 18972,
+    "mode": "rle"
+   },
+   {
+    "plane": 0,
+    "stored": 17973,
+    "mode": "rle"
+   }
+  ]
+ },
+ "TOWN.PIC": {
+  "type": "screen",
+  "planes": [
+   {
+    "plane": 3,
+    "stored": 13259,
+    "mode": "rle"
+   },
+   {
+    "plane": 2,
+    "stored": 14849,
+    "mode": "rle"
+   },
+   {
+    "plane": 1,
+    "stored": 13276,
+    "mode": "rle"
+   },
+   {
+    "plane": 0,
+    "stored": 13854,
+    "mode": "rle"
+   }
+  ]
+ },
+ "STATUS.PIC": {
+  "type": "screen",
+  "planes": [
+   {
+    "plane": 3,
+    "stored": 6420,
+    "mode": "rle"
+   },
+   {
+    "plane": 2,
+    "stored": 6949,
+    "mode": "rle"
+   },
+   {
+    "plane": 1,
+    "stored": 6949,
+    "mode": "rle"
+   },
+   {
+    "plane": 0,
+    "stored": 6477,
+    "mode": "rle"
+   }
+  ]
+ },
+ "CHARM.PIC": {
+  "type": "screen",
+  "planes": [
+   {
+    "plane": 3,
+    "stored": 9136,
+    "mode": "rle"
+   },
+   {
+    "plane": 2,
+    "stored": 8966,
+    "mode": "rle"
+   },
+   {
+    "plane": 1,
+    "stored": 8933,
+    "mode": "rle"
+   },
+   {
+    "plane": 0,
+    "stored": 9197,
+    "mode": "rle"
+   }
+  ]
+ },
+ "YOULOSE.PIC": {
+  "type": "screen",
+  "planes": [
+   {
+    "plane": 3,
+    "stored": 7741,
+    "mode": "rle"
+   },
+   {
+    "plane": 2,
+    "stored": 9891,
+    "mode": "rle"
+   },
+   {
+    "plane": 1,
+    "stored": 6161,
+    "mode": "rle"
+   },
+   {
+    "plane": 0,
+    "stored": 7758,
+    "mode": "rle"
+   }
+  ]
+ },
+ "SUBJECT1.PIC": {
+  "type": "sprites",
+  "count": 16,
+  "bank": 0
+ },
+ "SUBJECT2.PIC": {
+  "type": "sprites",
+  "count": 13,
+  "bank": 1
+ },
+ "DESERT.PIC": {
+  "type": "sprites",
+  "count": 16,
+  "bank": 2
+ },
+ "WATER.PIC": {
+  "type": "sprites",
+  "count": 16,
+  "bank": 3
+ },
+ "WOOD.PIC": {
+  "type": "sprites",
+  "count": 16,
+  "bank": 4
+ },
+ "MOUNTAIN.PIC": {
+  "type": "sprites",
+  "count": 16,
+  "bank": 5
+ },
+ "MONEY.PIC": {
+  "type": "sprites",
+  "count": 4,
+  "bank": 8
+ },
+ "ENEMY.PIC": {
+  "type": "sprites",
+  "count": 2,
+  "bank": null
+ },
+ "ARMY0.PIC": {
+  "type": "sprites",
+  "count": 15,
+  "bank": null
+ },
+ "ARMY1.PIC": {
+  "type": "sprites",
+  "count": 15,
+  "bank": null
+ },
+ "ARMY2.PIC": {
+  "type": "sprites",
+  "count": 15,
+  "bank": null
+ },
+ "ARMY3.PIC": {
+  "type": "sprites",
+  "count": 15,
+  "bank": null
+ },
+ "ARMY4.PIC": {
+  "type": "sprites",
+  "count": 15,
+  "bank": null
+ },
+ "ARMY5.PIC": {
+  "type": "sprites",
+  "count": 15,
+  "bank": null
+ },
+ "KB2.FNT": {
+  "type": "font",
+  "glyphs": 240
+ },
+ "KB2.DAT": {
+  "type": "save",
+  "tile_codes": [
+   0,
+   1,
+   2,
+   3,
+   5,
+   7,
+   8,
+   9,
+   10,
+   11,
+   22,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95
+  ],
+  "unknown_codes": []
+ },
+ "DIMA.KB2": {
+  "type": "save",
+  "tile_codes": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   7,
+   8,
+   10,
+   11,
+   14,
+   18,
+   22,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95
+  ],
+  "unknown_codes": []
+ },
+ "DIMA2.KB2": {
+  "type": "save",
+  "tile_codes": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   7,
+   8,
+   9,
+   10,
+   11,
+   14,
+   18,
+   22,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95
+  ],
+  "unknown_codes": []
+ },
+ "DIMS.KB2": {
+  "type": "save",
+  "tile_codes": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   7,
+   8,
+   10,
+   11,
+   14,
+   18,
+   22,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   52,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   87,
+   88,
+   89,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95
+  ],
+  "unknown_codes": []
+ }
+}
