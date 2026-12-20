@@ -19,6 +19,10 @@ public record TroopType(int id, String name, int cost, int moves, boolean flying
         return abilities.contains(a);
     }
 
+    public TroopType withLifeWeeks(int weeks) {
+        return new TroopType(id, name, cost, moves, flying, retaliations, shots, hp, attack, shield, weeks, abilities);
+    }
+
     public TroopType withStats(int newHp, int newAttack) {
         return new TroopType(id, name, cost, moves, flying, retaliations, shots, newHp, newAttack, shield, lifeWeeks,
                 abilities);

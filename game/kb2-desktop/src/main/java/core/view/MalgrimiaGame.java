@@ -23,6 +23,7 @@ import core.model.Army;
 import core.model.Hero;
 import core.model.Spell;
 import core.model.TroopType;
+import core.model.WeeklyUpkeep;
 import core.model.WorldMap;
 import core.model.battle.Battle;
 import core.model.battle.BattleStack;
@@ -61,6 +62,7 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     private List<TroopType> originalTroops;
     private Path autosavePath;
     private Campaign campaign;
+    private Campaign.WeekReport weekReport;
     private Battle battle;
     private boolean battleFinished;
     private View view = View.START;
@@ -241,9 +243,18 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     }
 
     private void handleInput() {
+        if (weekReport != null) {
+            if (key(Input.Keys.ENTER)) {
+                weekReport = null;
+            }
+            return;
+        }
         switch (view) {
             case START -> handleStartInput();
-            case MAP -> handleMapInput();
+            case MAP -> {
+                handleMapInput();
+                weekReport = campaign.takeWeekReport();
+            }
             case BATTLE -> handleBattleInput();
             case VICTORY, DEFEAT -> {
                 if (key(Input.Keys.ENTER) || key(Input.Keys.ESCAPE)) {
@@ -1140,6 +1151,10 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         }
         drawMapPanel(camX, camY);
         drawMapBottom();
+        if (weekReport != null) {
+            drawWeekReport(weekReport);
+            return;
+        }
         switch (dialog) {
             case TOWN -> drawTownDialog();
             case DWELLING -> drawDwellingDialog();
@@ -1300,6 +1315,38 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     private void panel(int x, int y, int w, int h) {
         canvas.fillRect(x, y, w, h, Canvas.BLACK);
         canvas.rect(x, y, w, h, Canvas.YELLOW);
+    }
+
+    /** Все десять возможных потерь помещаются на одном экране. */
+    private void drawWeekReport(Campaign.WeekReport report) {
+        int height = 146 + report.losses().size() * 15;
+        int top = (Canvas.H - height) / 2;
+        panel(52, top, 536, height);
+        canvas.textCenter("НОВАЯ НЕДЕЛЯ   /   Осталось недель " + report.weeksLeft(), top + 13, Canvas.YELLOW);
+        String[] labels = {"Доход", "За роспуск отрядов", "Содержание армии", "В казне"};
+        long[] amounts = {report.income(), report.compensation(), report.paid(), report.balance()};
+        for (int i = 0; i < labels.length; i++) {
+            int y = top + 34 + i * 15;
+            int color = i == 3 ? Canvas.CYAN : Canvas.WHITE;
+            canvas.text(labels[i], 78, y, color);
+            String value = "$" + amounts[i];
+            canvas.text(value, 562 - value.length() * 8, y, color);
+        }
+        canvas.fillRect(78, top + 94, 484, 1, Canvas.GRAY);
+        int y = top + 104;
+        if (report.losses().isEmpty()) {
+            canvas.textCenter("Все отряды остались в строю", y, Canvas.GREEN);
+        }
+        for (WeeklyUpkeep.Loss loss : report.losses()) {
+            String name = campaign.catalog().get(loss.stack().type()).name();
+            String reason = loss.reason() == WeeklyUpkeep.Reason.EXPIRED
+                    ? "Истёк срок" : "Роспуск  +$" + loss.compensation();
+            canvas.text((loss.slot() + 1) + ". " + truncate(name, 19) + " x" + loss.stack().count(),
+                    78, y, Canvas.WHITE);
+            canvas.text(reason, 562 - reason.length() * 8, y, Canvas.RED);
+            y += 15;
+        }
+        canvas.textCenter("Enter - продолжить", top + height - 19, Canvas.GREEN);
     }
 
     private void drawTownDialog() {

@@ -1,6 +1,7 @@
 package core.campaign.malgrimia;
 
 import core.legacy.ImportedGame;
+import core.model.AncientMap;
 import core.model.Army;
 import core.model.Hero;
 import core.model.Spell;
@@ -18,6 +19,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CampaignFlowTest {
@@ -142,7 +144,11 @@ class CampaignFlowTest {
         assertEquals(Campaign.Outcome.MOVED, res.outcome());
         assertEquals(51, c.weeksLeft());
         assertEquals(200, c.dayPoints());
-        assertEquals(goldBefore + c.hero().weeklyIncome, c.hero().gold);
+        // TESTSAVE: драконы, гиганты, кентавры, эльфы, друиды.
+        long paid = 10_000 + 21_600 + 10_000 + 4_530 + 6_300;
+        assertEquals(goldBefore + 48_500 - paid, c.hero().gold);
+        assertEquals(paid, c.takeWeekReport().paid());
+        assertNull(c.takeWeekReport());
         assertEquals(c.hero().magicPower, c.hero().mana);
         assertEquals(stockBefore, c.dwellingStock("d30"));
 
@@ -159,6 +165,8 @@ class CampaignFlowTest {
         e.state().dayPoints = 1;
         assertEquals(Campaign.Outcome.GAME_OVER, e.move(0, -1).outcome());
         assertTrue(e.state().defeat);
+        assertEquals(goldBefore, e.hero().gold);
+        assertNull(e.takeWeekReport());
         assertTrue(e.over());
         assertEquals(Campaign.Outcome.GAME_OVER, e.move(0, 1).outcome());
     }
@@ -185,6 +193,84 @@ class CampaignFlowTest {
     }
 
     @Test
+    void доходОсновногоПоходаПокрываетРасходДоРоспуска() throws IOException {
+        ImportedGame g = TestSupport.dima();
+        boolean[] all = {true, true, true, true, true};
+        ImportedGame complete = new ImportedGame(g.hero(), new AncientMap(5, all, all), 3, g.hostState(),
+                g.openedContinents(), g.legacyWeeks(), g.troopOfWeek(), g.murlants(), g.save());
+        Campaign c = Campaign.start(complete, Content.load(), TestSupport.originalTroops(), 42, false, null);
+        Hero hero = c.hero();
+        for (int i = 0; i < Army.SIZE; i++) {
+            hero.army.set(i, null);
+        }
+        hero.army.set(9, new Army.Stack(0, 32));
+        hero.gold = 10;
+        hero.weeklyIncome = 90;
+        hero.tempAuthority = 75;
+        hero.mana = 0;
+        int stock = c.dwellingStock("d30");
+        c.state().dwellingStock.put("d30", 0);
+        c.state().dayPoints = 1;
+        assertEquals(Campaign.Outcome.MOVED, c.move(0, -1).outcome());
+        assertEquals(new Campaign.WeekReport(51, 90, 0, 80, 20, List.of()), c.takeWeekReport());
+        assertEquals(20, hero.gold);
+        assertEquals(32, hero.army.get(9).count());
+        assertEquals(0, hero.tempAuthority);
+        assertEquals(hero.magicPower, hero.mana);
+        assertEquals(stock, c.dwellingStock("d30"));
+        assertEquals(0, c.state().weekParity);
+        assertEquals(200, c.dayPoints());
+        assertEquals(51, c.weeksLeft());
+    }
+
+    @Test
+    void старыйСейвИДвеНеделиСРоспуском(@TempDir Path dir) throws IOException {
+        Campaign c = trial();
+        Path file = dir.resolve("autosave.json");
+        for (int i = 0; i < Army.SIZE; i++) {
+            c.hero().army.set(i, null);
+        }
+        c.hero().army.set(0, new Army.Stack(23, 1));
+        c.hero().army.set(5, new Army.Stack(25, 7));
+        c.hero().army.set(9, new Army.Stack(0, 4));
+        c.hero().gold = 0;
+        c.hero().weeklyIncome = 0;
+        c.state().murlants.set(0, c.state().murlants.getFirst().withLifeWeeks(2));
+        c.state().dayPoints = 1;
+        CampaignSave.write(file, c.state());
+        var old = com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        for (String field : List.of("aboardShip", "weekParity", "marketSteps", "townWorkers")) {
+            old.remove(field);
+        }
+        Files.writeString(file, old.toString());
+        c = Campaign.resume(CampaignSave.read(file), Content.load(), 42, file);
+        assertNull(c.takeWeekReport());
+        assertEquals(0, c.hero().gold);
+        assertEquals(2, c.catalog().get(25).lifeWeeks());
+        assertEquals(Campaign.Outcome.MOVED, c.move(0, -1).outcome());
+        assertEquals(90, c.hero().gold);
+        assertNull(c.hero().army.get(0));
+        assertEquals(1, c.catalog().get(25).lifeWeeks());
+        assertEquals(c.catalog().get(25), c.state().murlants.getFirst());
+        c.takeWeekReport();
+        CampaignSave.write(file, c.state());
+        Campaign resumed = Campaign.resume(CampaignSave.read(file), Content.load(), 42, file);
+        assertNull(resumed.takeWeekReport());
+        assertEquals(90, resumed.hero().gold);
+        assertEquals(1, resumed.catalog().get(25).lifeWeeks());
+        for (Campaign run : List.of(c, resumed)) {
+            run.state().dayPoints = 1;
+            assertEquals(Campaign.Outcome.MOVED, run.move(0, 1).outcome());
+            assertEquals(80, run.hero().gold);
+            assertNull(run.hero().army.get(5));
+            assertEquals(new Army.Stack(0, 4), run.hero().army.get(9));
+        }
+        assertEquals(c.takeWeekReport(), resumed.takeWeekReport());
+        assertEquals(c.state().murlants, resumed.state().murlants);
+        assertEquals(c.catalog().get(25), resumed.catalog().get(25));
+    }
+
+    @Test
     void townAndDwellingDialogsDoNotMoveHero() throws IOException {
         Campaign c = trial();
         for (Content.MapObject obj : List.of(
@@ -201,7 +287,11 @@ class CampaignFlowTest {
                 }
                 c.state().x = hx;
                 c.state().y = hy;
+                c.state().dayPoints = 1;
                 Campaign.MoveResult r = c.move(d[0], d[1]);
+                assertNotNull(c.takeWeekReport());
+                assertNull(c.takeWeekReport());
+                assertEquals(200, c.dayPoints());
                 if ("town".equals(obj.type())) {
                     assertEquals(Campaign.Outcome.TOWN, r.outcome());
                 } else {
@@ -224,13 +314,18 @@ class CampaignFlowTest {
         c.state().y = 18;
         long authority = c.hero().authority;
         int res = c.hero().spells.count(Spell.RESURRECT);
+        c.state().dayPoints = 1;
         Campaign.MoveResult r = c.move(0, 1);
         assertEquals(Campaign.Outcome.TREASURE, r.outcome());
+        assertNotNull(c.takeWeekReport());
+        assertNull(c.takeWeekReport());
         assertEquals(authority + 1000, c.hero().authority);
         assertEquals(res + 3, c.hero().spells.count(Spell.RESURRECT));
         assertEquals(WorldMap.GRASS, c.tileAt(16, 19));
         assertTrue(c.move(0, -1).moved());
         assertTrue(c.move(0, 1).moved(), "повторно клад не срабатывает");
+        assertEquals(authority + 1000, c.hero().authority);
+        assertEquals(res + 3, c.hero().spells.count(Spell.RESURRECT));
     }
 
     @Test
@@ -250,7 +345,10 @@ class CampaignFlowTest {
         r.state().x = 43;
         r.state().y = 15;
         int dragons = r.hero().army.countOf(23);
+        r.state().dayPoints = 1;
         Campaign.MoveResult rr = r.move(0, 1);
+        assertNotNull(r.takeWeekReport());
+        assertNull(r.takeWeekReport());
         assertEquals(Campaign.Outcome.TRAP, rr.outcome());
         assertEquals("rockfall", rr.id());
         assertEquals(dragons - (int) Math.floor(dragons * 0.05), r.hero().army.countOf(23));

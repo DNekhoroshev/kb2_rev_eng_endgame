@@ -22,6 +22,19 @@ class SaveImporterTest {
     }
 
     @Test
+    void срокМурлантовИзМладшегоБайтаБезИзмененияСейва() throws IOException {
+        byte[] bytes = LegacyResources.bytes("TESTSAVE.KB2");
+        int cost = LegacySave.DATA_OFFSET + 0xD0FE - LegacySave.DATA_DS + 10;
+        bytes[cost] = (byte) 201;
+        bytes[cost + 1] = 3;
+        byte[] original = bytes.clone();
+        ImportedGame game = SaveImporter.load(bytes);
+        assertEquals(201, game.murlants().getFirst().lifeWeeks());
+        assertArrayEquals(original, bytes);
+        assertArrayEquals(original, game.save().raw());
+    }
+
+    @Test
     void importsHeroOfDima() throws IOException {
         ImportedGame g = testSave();
         assertEquals(7_365_614, g.hero().gold);

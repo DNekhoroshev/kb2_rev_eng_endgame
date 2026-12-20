@@ -8,6 +8,7 @@ import core.model.Rng;
 import core.model.Spell;
 import core.model.TroopCatalog;
 import core.model.TroopType;
+import core.model.WeeklyUpkeep;
 import core.model.WorldMap;
 import core.model.battle.Battle;
 import core.model.battle.BattleRule;
@@ -94,6 +95,18 @@ public final class Campaign {
     private final Map<String, Content.MapObject> gatesById = new LinkedHashMap<>();
     private final List<Content.MapObject> allObjects;
     private String pendingGarrison;
+    private WeekReport pendingWeek;
+
+    /** Денежные суммы на границе недели, до обработки клетки назначения. */
+    public record WeekReport(int weeksLeft, long income, long compensation, long paid, long balance,
+                             List<WeeklyUpkeep.Loss> losses) {
+    }
+
+    public WeekReport takeWeekReport() {
+        WeekReport report = pendingWeek;
+        pendingWeek = null;
+        return report;
+    }
     private String lastMessage = "";
 
     private Campaign(CampaignState state, Content content, Rng rng, Path autosavePath) {
@@ -366,7 +379,7 @@ public final class Campaign {
         return !over();
     }
 
-    /** Конец недели: доход, мана, жилища, войско недели; при нуле недель — поражение. */
+    /** При нуле недель поход заканчивается до начисления дохода и расчёта содержания. */
     private boolean endWeek() {
         state.weeksLeft--;
         if (state.weeksLeft <= 0) {
@@ -377,8 +390,23 @@ public final class Campaign {
         }
         state.dayPoints = WEEK_DAYS;
         Hero h = state.hero;
-        h.gold += h.weeklyIncome;
+        WeeklyUpkeep.Result upkeep = WeeklyUpkeep.calculate(h.army, catalog, h.gold + h.weeklyIncome);
         h.mana = h.magicPower;
+        h.gold = upkeep.balance();
+        for (int slot = 0; slot < Army.SIZE; slot++) {
+            h.army.set(slot, upkeep.army().get(slot));
+        }
+        for (int i = 0; i < state.murlants.size(); i++) {
+            TroopType type = state.murlants.get(i);
+            Integer weeks = upkeep.lifeWeeks().get(type.id());
+            if (weeks != null) {
+                TroopType updated = type.withLifeWeeks(weeks);
+                state.murlants.set(i, updated);
+                catalog.put(updated);
+            }
+        }
+        pendingWeek = new WeekReport(state.weeksLeft, h.weeklyIncome, upkeep.compensation(), upkeep.paid(),
+                h.gold, upkeep.losses());
         h.tempAuthority = 0;
         state.troopOfWeek = rng.random(24);
         refreshDwellings();
