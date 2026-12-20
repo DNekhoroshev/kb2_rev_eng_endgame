@@ -1,5 +1,0 @@
-# Created at 2026-12-20T00:11:02.416
-Boot Manifest-JAR contains absolute paths in classpath 'D:\Temp\kb2\KB2_SOURCE\game\kb2-legacy\target\test-classes'
-Hint: <argLine>-Djdk.net.URLClassPath.disableClassPathURLCheck=true</argLine>
-'other' has different root
-

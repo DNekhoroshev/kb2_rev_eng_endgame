@@ -2,7 +2,6 @@ package core.campaign.malgrimia;
 
 import core.legacy.ImportedGame;
 import core.legacy.TroopRecords;
-import core.model.Ability;
 import core.model.Army;
 import core.model.Hero;
 import core.model.Rng;
@@ -18,7 +17,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,6 +40,48 @@ public final class Campaign {
     public static final int DESERT_PENALTY = 29;
     public static final int WHIRLPOOL_TIME = 29;
     public static final int TRAPS_VISIBLE_POWER = 20;
+
+    // ---------------------------------------------------------------- город: константы оригинала (§3.5–3.6)
+
+    public static final int SHIP_PRICE = 500;
+    public static final int SIEGE_PRICE = 3000;
+    /** При золоте меньше этого — «скидка бедным» §3.2: цена = Random(цена mod 65536). */
+    public static final int POOR_GOLD = 5001;
+    /** Шагов после выхода с рынка, после которых цены обновляются (аналог 0xD4F > 40). */
+    public static final int MARKET_REFRESH_STEPS = 40;
+    public static final int GOODS = 7;
+    public static final int TOWN_WORKER_TYPES = 4;
+    public static final String[] GOODS_NAMES = {"ФРУКТЫ", "СПЕЦИИ", "ВИНО", "БАРХАТ", "МЕХА", "ОРУЖИЕ", "ЖЕМЧУГ"};
+    /** Базовые цены товаров DS:0A20. */
+    public static final int[] GOODS_BASE = {100, 150, 200, 150, 300, 400, 500};
+    /** Работники в порядке экрана города: 1) Плотники, 2) Лесорубы, 3) Землекопы, 4) Камнетесы. */
+    public static final String[] TOWN_WORKER_NAMES = {"Плотники", "Лесорубы", "Землекопы", "Камнетесы"};
+    public static final int[] TOWN_WORKER_PRICES = {500, 500, 800, 800};
+    /** Заклинания городов: DS:0BDA[Random(139) div 10] (последний континент, DS:0BE8 = 139). */
+    private static final int[] TOWN_SPELL_ORDER = {1, 2, 10, 0, 5, 7, 11, 13, 3, 8, 12, 4, 6, 9};
+    /** Цены заклинаний DS:0766 по индексу Spell (DS:D158). */
+    public static final int[] SPELL_PRICES = {500, 2000, 1500, 1000, 5000, 1500, 2000, 500, 2000, 3000, 500, 1000, 5000, 3000};
+
+    private static final Worker[] WORKER_BY_INDEX = {
+            Worker.CARPENTER, Worker.LUMBERJACK, Worker.DIGGER, Worker.STONECUTTER};
+
+    /** Предложение контракта: замок и его оценка V div 100. */
+    public record ContractOffer(String id, String title, int estimate) {
+    }
+
+    /** Строка справки о замке: отряд и качественная оценка численности. */
+    public record StackInfo(String troop, String qualitative) {
+    }
+
+    public record CastleInfo(String title, List<StackInfo> stacks) {
+    }
+
+    public record TownSpell(Spell spell, int price) {
+    }
+
+    /** Строка рынка: товар, запас города, цена покупки и цена продажи. */
+    public record MarketRow(String name, int stock, int buy, int sell) {
+    }
 
     private final CampaignState state;
     private final Content content;
@@ -98,7 +138,7 @@ public final class Campaign {
         st.troopOfWeek = g.troopOfWeek();
         Campaign c = new Campaign(st, content, Rng.seeded(seed), autosavePath);
         c.buildMapFromContent();
-        c.captureLandingCounts();
+        c.initTowns();
         c.refreshDwellings();
         return c;
     }
@@ -293,12 +333,6 @@ public final class Campaign {
         return (int) Math.max(1, budget / t.hp());
     }
 
-    private void captureLandingCounts() {
-        for (Army.Stack s : state.hero.army.stacks()) {
-            state.landingCounts.merge(s.type(), s.count(), Integer::sum);
-        }
-    }
-
     private void refreshDwellings() {
         for (Content.MapObject o : allObjects) {
             if ("dwelling".equals(o.type())) {
@@ -311,6 +345,7 @@ public final class Campaign {
 
     private boolean spendStep(int enteredCode) {
         state.dayPoints--;
+        state.marketSteps++;
         if (state.dayPoints <= 0) {
             if (!endWeek()) {
                 return false;
@@ -343,8 +378,32 @@ public final class Campaign {
         h.tempAuthority = 0;
         state.troopOfWeek = rng.random(24);
         refreshDwellings();
+        // аналог 0xC68: каждый второй конец недели восстанавливает запас работников одному случайному городу
+        state.weekParity ^= 1;
+        if (state.weekParity != 0) {
+            refillWorkers();
+        }
         lastMessage = "Новая неделя. Осталось недель: " + state.weeksLeft;
         return true;
+    }
+
+    private void refillWorkers() {
+        List<Content.MapObject> towns = towns();
+        if (towns.isEmpty()) {
+            return;
+        }
+        Content.MapObject town = towns.get((int) rng.random(towns.size()));
+        state.townWorkers.put(town.id(), initialWorkers(town.id()));
+    }
+
+    private List<Content.MapObject> towns() {
+        List<Content.MapObject> out = new ArrayList<>();
+        for (Content.MapObject o : allObjects) {
+            if ("town".equals(o.type())) {
+                out.add(o);
+            }
+        }
+        return out;
     }
 
     // ---------------------------------------------------------------- движение
@@ -368,6 +427,9 @@ public final class Campaign {
             if (dx != 0 || dy != -1) {
                 return blocked("Вход в ворота только снизу");
             }
+            if (!state.hero.siegeEngine) {
+                return blocked("Вы должны купить стенобитное орудие.");
+            }
             if ("castle".equals(obj.type())) {
                 if (!Seals.complete(state.seals)) {
                     return blocked("Врата Тёмного замка заперты тремя Печатями");
@@ -377,17 +439,21 @@ public final class Campaign {
             }
             if ("fortress".equals(obj.type())) {
                 if (isDone(obj)) {
-                    return blocked(obj.title() + " уже взят");
+                    return blocked(fortressTitle(obj) + " уже взят");
                 }
-                lastMessage = "Штурм: " + obj.title();
+                lastMessage = "Штурм: " + fortressTitle(obj);
                 return new MoveResult(Outcome.FORTRESS, obj.id(), lastMessage);
             }
         }
         if (!isWalkable(code)) {
             return blocked(blockedReason(code));
         }
-        state.x = nx;
-        state.y = ny;
+        // В город и жилище герой не входит: открывается диалог, а после его закрытия герой остаётся на месте.
+        boolean stays = obj != null && ("town".equals(obj.type()) || "dwelling".equals(obj.type()));
+        if (!stays) {
+            state.x = nx;
+            state.y = ny;
+        }
         if (!spendStep(code)) {
             return new MoveResult(Outcome.GAME_OVER, null, lastMessage);
         }
@@ -604,48 +670,421 @@ public final class Campaign {
 
     // ---------------------------------------------------------------- города и жилища
 
-    /** «Пополнить ряды» в городе: докупить имеющиеся в армии отряды до численности на момент высадки. */
-    public List<String> townReinforce() {
-        List<String> report = new ArrayList<>();
+    // ---------------------------------------------------------------- город (оригинал §3.5–3.6)
+
+    /** Строки меню города 1..7 как в оригинале (FUN_1968_1cc6). */
+    public List<String> townMenu(String townId) {
+        TownSpell ts = townSpell(townId);
+        List<String> out = new ArrayList<>();
+        out.add("1) Заключить контракт");
+        out.add(hasShip() ? "2) Отменить корабль." : "2) Купить корабль($" + SHIP_PRICE + ").");
+        out.add("3) Спросить о замке");
+        out.add("4) Купить волшебство (" + ts.spell().title + " $" + ts.price() + ")");
+        out.add("5) Купить стенобитное орудие ($" + SIEGE_PRICE + ")");
+        out.add("6) Работники");
+        out.add("7) Товар");
+        return out;
+    }
+
+    /** Назначение заклинаний и стартового запаса работников городам при старте похода. */
+    private void initTowns() {
+        for (Content.MapObject o : towns()) {
+            state.townWorkers.put(o.id(), initialWorkers(o.id()));
+            state.townSpells.put(o.id(), rollTownSpell());
+        }
+    }
+
+    private List<Content.MapObject> castles() {
+        List<Content.MapObject> out = new ArrayList<>();
+        for (Content.MapObject o : allObjects) {
+            if ("fortress".equals(o.type())) {
+                out.add(o);
+            }
+        }
+        return out;
+    }
+
+    /** Название замка: у крепостей map.json его нет — берём из garrisons.json. */
+    private String fortressTitle(Content.MapObject fortress) {
+        return fortress.title() != null ? fortress.title() : Garrisons.title(content, fortress.id());
+    }
+
+    // --- контракт (FUN_1968_1ab0)
+
+    /** Следующий незахваченный замок в очереди контрактов; {@code null}, если все взяты. */
+    public ContractOffer contractOffer() {
+        List<Content.MapObject> castles = castles();
+        int n = castles.size();
+        for (int step = 1; step <= n; step++) {
+            int idx = Math.floorMod(state.contractCursor + step, n);
+            Content.MapObject f = castles.get(idx);
+            if (isDone(f)) {
+                continue;
+            }
+            state.contractCursor = idx;
+            return new ContractOffer(f.id(), fortressTitle(f), (int) (contractValue(f.id()) / 100));
+        }
+        lastMessage = "Все замки уже взяты";
+        return null;
+    }
+
+    /** Стоимость гарнизона замка V = Σ count·cost(t) (§3.5: «оценен по контракту» = V div 100). */
+    private long contractValue(String fortressId) {
+        long v = 0;
+        for (Battle.Enemy e : Garrisons.build(content, fortressId, state.scale, catalog)) {
+            v += (long) e.count() * e.type().cost();
+        }
+        return v;
+    }
+
+    /** Принять последнее предложенное контрактное предложение (клавиша Y в оригинале). */
+    public boolean acceptContract() {
         if (over()) {
-            return report;
+            return false;
+        }
+        List<Content.MapObject> castles = castles();
+        if (state.contractCursor < 0 || state.contractCursor >= castles.size()
+                || isDone(castles.get(state.contractCursor))) {
+            return false;
+        }
+        Content.MapObject f = castles.get(state.contractCursor);
+        state.contractId = f.id();
+        lastMessage = "Контракт: взять замок " + fortressTitle(f);
+        return true;
+    }
+
+    // --- корабль (FUN_1968_10ff, FUN_1968_0d2c, FUN_1968_06d8)
+
+    public boolean hasShip() {
+        return state.shipX >= 0 && state.shipY >= 0;
+    }
+
+    /** Купить корабль ($500) у города или отменить его. Пункт меню общий для всех городов. */
+    public boolean toggleShip(String townId) {
+        if (over()) {
+            return false;
+        }
+        if (hasShip()) {
+            setTile(state.shipX, state.shipY, state.shipUnder);
+            syncAround(state.shipX, state.shipY);
+            state.shipX = -1;
+            state.shipY = -1;
+            state.shipUnder = 0;
+            lastMessage = "Корабль отменён";
+            return true;
+        }
+        Content.MapObject town = object("town", townId);
+        if (town == null) {
+            lastMessage = "Нет такого города";
+            return false;
+        }
+        int[] spot = findShipCell(town.x(), town.y());
+        if (spot == null) {
+            lastMessage = "Рядом с городом нет воды для корабля";
+            return false;
         }
         Hero h = state.hero;
-        Set<Integer> types = new LinkedHashSet<>();
-        for (Army.Stack s : h.army.stacks()) {
-            if (!catalog.get(s.type()).has(Ability.MURLANT)) {
-                types.add(s.type());
+        if (h.gold < SHIP_PRICE) {
+            lastMessage = "Не хватает золота: нужно " + SHIP_PRICE;
+            return false;
+        }
+        h.gold -= SHIP_PRICE;
+        state.shipUnder = tileAt(spot[0], spot[1]);
+        state.shipX = spot[0];
+        state.shipY = spot[1];
+        setTile(spot[0], spot[1], WorldMap.SHIP);
+        syncAround(spot[0], spot[1]);
+        lastMessage = "Корабль куплен за " + SHIP_PRICE;
+        return true;
+    }
+
+    /** Скан 3×3 вокруг города как в FUN_1968_10ff: dx снаружи, dy внутри; вода 0x30..0x3F, иначе мост 0x04. */
+    private int[] findShipCell(int cx, int cy) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                int x = cx + dx;
+                int y = cy + dy;
+                if (WorldMap.inside(x, y) && tileAt(x, y) > 0x2F && tileAt(x, y) < 0x40) {
+                    return new int[]{x, y};
+                }
             }
         }
-        for (int type : types) {
-            TroopType t = catalog.get(type);
-            int target = state.landingCounts.getOrDefault(type, 0);
-            int current = h.army.countOf(type);
-            if (target <= current) {
-                continue;
-            }
-            long limit = h.command() / t.hp();
-            long room = limit - current;
-            if (room <= 0) {
-                report.add(t.name() + ": предел авторитета");
-                continue;
-            }
-            int want = (int) Math.min(target - current, room);
-            int affordable = t.cost() > 0 ? (int) Math.min(want, h.gold / t.cost()) : want;
-            if (affordable <= 0) {
-                report.add(t.name() + ": не хватает золота");
-                continue;
-            }
-            long price = (long) affordable * t.cost();
-            if (h.army.add(type, affordable)) {
-                h.gold -= price;
-                report.add(t.name() + ": +" + affordable + " за " + price);
-            } else {
-                report.add(t.name() + ": нет свободного слота");
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                int x = cx + dx;
+                int y = cy + dy;
+                if (WorldMap.inside(x, y) && tileAt(x, y) == WorldMap.BRIDGE) {
+                    return new int[]{x, y};
+                }
             }
         }
-        lastMessage = report.isEmpty() ? "Пополнять нечего" : String.join("; ", report);
-        return report;
+        return null;
+    }
+
+    // --- справка о замке (FUN_1968_0890)
+
+    /** Качественная оценка численности отряда по порогам FUN_1968_0890: 30 / 100 / 250 / 500. */
+    public static String qualitative(int count) {
+        if (count < 30) {
+            return "Несколько";
+        }
+        if (count < 100) {
+            return "Немного";
+        }
+        if (count < 250) {
+            return "Много";
+        }
+        if (count < 500) {
+            return "Толпа";
+        }
+        return "Армия";
+    }
+
+    /** Случайный незахваченный замок и качественный состав его гарнизона (пункт 3 меню города). */
+    public CastleInfo castleInfo() {
+        List<Content.MapObject> free = new ArrayList<>();
+        for (Content.MapObject o : castles()) {
+            if (!isDone(o)) {
+                free.add(o);
+            }
+        }
+        if (free.isEmpty()) {
+            lastMessage = "Все замки уже взяты";
+            return null;
+        }
+        Content.MapObject f = free.get((int) rng.random(free.size()));
+        List<StackInfo> stacks = new ArrayList<>();
+        for (Battle.Enemy e : Garrisons.build(content, f.id(), state.scale, catalog)) {
+            stacks.add(new StackInfo(e.type().name(), qualitative(e.count())));
+        }
+        return new CastleInfo(fortressTitle(f), stacks);
+    }
+
+    // --- заклинание города (FUN_1968_1329)
+
+    private int rollTownSpell() {
+        return TOWN_SPELL_ORDER[(int) rng.random(139) / 10];
+    }
+
+    /** Заклинание города и его цена DS:0766; назначается при старте похода. */
+    public TownSpell townSpell(String townId) {
+        Integer idx = state.townSpells.get(townId);
+        if (idx == null || idx < 0 || idx >= Spell.values().length) {
+            idx = rollTownSpell();
+            state.townSpells.put(townId, idx);
+        }
+        return new TownSpell(Spell.values()[idx], SPELL_PRICES[idx]);
+    }
+
+    /** Купить заклинание города: только если в книге есть место (Σ заклинаний &lt; вместимости). */
+    public boolean buyTownSpell(String townId) {
+        if (over()) {
+            return false;
+        }
+        Hero h = state.hero;
+        int total = 0;
+        for (Spell sp : Spell.values()) {
+            total += h.spells.count(sp);
+        }
+        if (total >= h.spells.capacity()) {
+            lastMessage = "Вы можете еще взять 0 волшебств";
+            return false;
+        }
+        TownSpell ts = townSpell(townId);
+        if (h.gold < ts.price()) {
+            lastMessage = "Не хватает золота: нужно " + ts.price();
+            return false;
+        }
+        h.gold -= ts.price();
+        h.spells.setCount(ts.spell(), h.spells.count(ts.spell()) + 1);
+        int left = h.spells.capacity() - (total + 1);
+        lastMessage = "Вы можете еще взять " + left + " волшебств:";
+        return true;
+    }
+
+    // --- стенобитное орудие (FUN_1968_1cc6, клавиша 5)
+
+    public boolean buySiegeEngine() {
+        if (over()) {
+            return false;
+        }
+        Hero h = state.hero;
+        if (h.siegeEngine) {
+            lastMessage = "Стенобитное орудие уже куплено";
+            return false;
+        }
+        if (h.gold < SIEGE_PRICE) {
+            lastMessage = "Не хватает золота: нужно " + SIEGE_PRICE;
+            return false;
+        }
+        h.gold -= SIEGE_PRICE;
+        h.siegeEngine = true;
+        lastMessage = "Куплено стенобитное орудие";
+        return true;
+    }
+
+    // --- работники города (FUN_1968_0dfa, FUN_1968_066c)
+
+    /** Текущий запас работников города: плотники, лесорубы, землекопы, камнетесы (порядок экрана). */
+    public int[] townWorkers(String townId) {
+        int[] stock = state.townWorkers.get(townId);
+        if (stock == null || stock.length != TOWN_WORKER_TYPES) {
+            stock = initialWorkers(townId);
+            state.townWorkers.put(townId, stock);
+        }
+        return stock;
+    }
+
+    private int[] initialWorkers(String townId) {
+        Content.MapObject town = object("town", townId);
+        if (town != null && town.workers() != null && town.workers().length == TOWN_WORKER_TYPES) {
+            return town.workers().clone();
+        }
+        return new int[TOWN_WORKER_TYPES];
+    }
+
+    /** Купля работников: index 0..3 в порядке экрана; при золоте &lt; 5001 — «скидка бедным» §3.2. */
+    public boolean buyWorkers(String townId, int index, int qty) {
+        if (over() || index < 0 || index >= TOWN_WORKER_TYPES || qty <= 0) {
+            return false;
+        }
+        if (object("town", townId) == null) {
+            lastMessage = "Нет такого города";
+            return false;
+        }
+        int[] stock = townWorkers(townId);
+        if (qty > stock[index]) {
+            lastMessage = "В городе осталось только " + stock[index];
+            return false;
+        }
+        Hero h = state.hero;
+        long price = (long) qty * TOWN_WORKER_PRICES[index];
+        if (h.gold < POOR_GOLD) {
+            price = rng.random(price);
+        }
+        if (h.gold < price) {
+            lastMessage = "Не хватает золота: нужно " + price;
+            return false;
+        }
+        h.gold -= price;
+        addWorkers(WORKER_BY_INDEX[index], qty);
+        stock[index] -= qty;
+        lastMessage = "Куплено: " + TOWN_WORKER_NAMES[index] + " +" + qty + " за " + price;
+        return true;
+    }
+
+    private void addWorkers(Worker w, int qty) {
+        switch (w) {
+            case CARPENTER -> state.hero.workers.carpenters += qty;
+            case LUMBERJACK -> state.hero.workers.lumberjacks += qty;
+            case STONECUTTER -> state.hero.workers.stonecutters += qty;
+            case DIGGER -> state.hero.workers.diggers += qty;
+        }
+    }
+
+    // --- рынок (FUN_1968_1781)
+
+    /**
+     * Товары рынка города. Цены генерируются заново, если рынок ещё не открывали, город сменился
+     * или после выхода с рынка прошло больше 40 шагов (аналог 0xD4F > 40).
+     */
+    public List<MarketRow> market(String townId) {
+        if (object("town", townId) == null) {
+            return List.of();
+        }
+        boolean stale = state.marketTown == null || !state.marketTown.equals(townId)
+                || state.marketStock == null || state.marketBuy == null || state.marketSell == null
+                || state.marketStock.length != GOODS || state.marketBuy.length != GOODS
+                || state.marketSell.length != GOODS || state.marketSteps > MARKET_REFRESH_STEPS;
+        if (stale) {
+            generateMarket(townId);
+        }
+        List<MarketRow> rows = new ArrayList<>();
+        for (int g = 0; g < GOODS; g++) {
+            rows.add(new MarketRow(GOODS_NAMES[g], state.marketStock[g], state.marketBuy[g], state.marketSell[g]));
+        }
+        return rows;
+    }
+
+    private void generateMarket(String townId) {
+        Content.MapObject town = object("town", townId);
+        int[] spread = town != null && town.marketSpread() != null && town.marketSpread().length == GOODS
+                ? town.marketSpread() : null;
+        int[] stock = new int[GOODS];
+        int[] buy = new int[GOODS];
+        int[] sell = new int[GOODS];
+        for (int g = 0; g < GOODS; g++) {
+            int s = spread != null ? spread[g] : 40;
+            int st = (int) rng.random(100);
+            if (st < 20) {
+                st = 0;
+            }
+            int se = GOODS_BASE[g] - (int) rng.random(s);
+            int bu = se + (int) rng.random(s);
+            stock[g] = st;
+            sell[g] = se;
+            buy[g] = bu;
+        }
+        state.marketTown = townId;
+        state.marketStock = stock;
+        state.marketBuy = buy;
+        state.marketSell = sell;
+        // цены свежие: пока экран рынка открыт, шагов нет и повторной генерации не будет
+        state.marketSteps = 0;
+    }
+
+    /** Выход с рынка: сброс счётчика шагов (аналог 0xD4F) и запоминание города (0xD50). */
+    public void leaveMarket(String townId) {
+        state.marketTown = townId;
+        state.marketSteps = 0;
+    }
+
+    /** Купля товара g (0..6) на рынке; при золоте &lt; 5001 — «скидка бедным» §3.2. */
+    public boolean buyGoods(int g, int qty) {
+        if (over() || g < 0 || g >= GOODS || qty <= 0 || state.marketStock == null) {
+            return false;
+        }
+        if (qty > state.marketStock[g]) {
+            lastMessage = "В городе осталось только " + state.marketStock[g];
+            return false;
+        }
+        Hero h = state.hero;
+        long price = (long) qty * state.marketBuy[g];
+        if (h.gold < POOR_GOLD) {
+            price = rng.random(price);
+        }
+        if (h.gold < price) {
+            lastMessage = "Не хватает золота: нужно " + price;
+            return false;
+        }
+        h.gold -= price;
+        state.marketStock[g] -= qty;
+        state.convoy[g] += qty;
+        if (state.convoy[g] != 0 && state.maxBuy[g] < state.marketBuy[g]) {
+            state.maxBuy[g] = state.marketBuy[g];
+        }
+        lastMessage = "Куплено: " + GOODS_NAMES[g] + " +" + qty + " за " + price;
+        return true;
+    }
+
+    /** Продажа товара g из обоза по sell-цене города. */
+    public boolean sellGoods(int g, int qty) {
+        if (over() || g < 0 || g >= GOODS || qty <= 0 || state.marketSell == null) {
+            return false;
+        }
+        if (qty > state.convoy[g]) {
+            lastMessage = "В обозе только " + state.convoy[g];
+            return false;
+        }
+        long income = (long) qty * state.marketSell[g];
+        state.hero.gold += income;
+        state.convoy[g] -= qty;
+        state.marketStock[g] += qty;
+        if (state.convoy[g] == 0) {
+            state.maxBuy[g] = 0;
+        }
+        lastMessage = "Продано: " + GOODS_NAMES[g] + " " + qty + " за " + income;
+        return true;
     }
 
     public int dwellingStock(String dwellingId) {
@@ -785,7 +1224,15 @@ public final class Campaign {
             if (fortress != null) {
                 state.done.add(doneKey(fortress));
                 applyEffects(fortress);
-                lastMessage = "Крепость " + fortress.title() + " взята! Добыча: " + loot;
+                String title = fortressTitle(fortress);
+                if (gid.equals(state.contractId)) {
+                    long bonus = loot / 10;
+                    h.gold += bonus;
+                    state.contractId = null;
+                    lastMessage = "Крепость " + title + " взята! Контракт выполнен: +" + bonus + ". Добыча: " + loot;
+                } else {
+                    lastMessage = "Крепость " + title + " взята! Добыча: " + loot;
+                }
             }
         } else if ("ambush".equals(gid)) {
             h.authority += rng.random(loot / 500);

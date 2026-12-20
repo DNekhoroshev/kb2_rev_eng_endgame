@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if not (ROOT / 'docs').is_dir():
+    ROOT = ROOT.parent
 OUT = ROOT / 'game/kb2-campaign/src/main/resources/campaign/malgrimia/map.json'
 G = (ROOT / 'docs/maps/malgrimia_scheme.txt').read_text('utf-8').split()
 TERRAIN = {'~': '~', '^': '^', 'T': 'T', ':': ':', '#': '#', '.': '.'}
@@ -41,8 +43,26 @@ effects = {'1': [{'openGate': 'a'}],
 for ch, eff in effects.items():
     objects.append(obj('fortress', 'G' + ch, one(ch), onCapture=eff))
 objects.append(obj('castle', 'C', one('C')))
-objects.append(obj('town', 'A', one('A'), title='Причальный город'))
-objects.append(obj('town', 'B', one('B'), title='Город за бродом'))
+
+
+def shore_one(ch):
+    """Город на берегу: клетка блока, соседняя с водой (ближайшая к центру блока)."""
+    cx, cy = one(ch)
+
+    def water(x, y):
+        return 0 <= x < 66 and 0 <= y < 66 and G[y // 3][x // 3] == '~'
+
+    coastal = [p for p in block_cells(ch)
+               if any(water(p[0] + dx, p[1] + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
+    assert coastal, f'город {ch} не стоит на берегу'
+    return min(coastal, key=lambda p: (abs(p[0] - cx) + abs(p[1] - cy), abs(p[1] - cy), p[0], p[1]))
+
+
+# [НОВОЕ] запас работников города (плотники, лесорубы, землекопы, камнетесы) и разброс цен рынка по 7 товарам (20..80)
+objects.append(obj('town', 'A', shore_one('A'), title='Причальный город',
+                   workers=[2, 2, 2, 1], marketSpread=[20, 30, 40, 50, 60, 70, 80]))
+objects.append(obj('town', 'B', shore_one('B'), title='Город за бродом',
+                   workers=[1, 3, 1, 2], marketSpread=[80, 70, 60, 50, 40, 30, 20]))
 dwellings = {(19, 58): 30, (7, 37): 19, (10, 10): 24, (52, 37): 31, (43, 46): 32}
 assert sorted(at('d')) == sorted(dwellings)
 for (p, troop) in dwellings.items():

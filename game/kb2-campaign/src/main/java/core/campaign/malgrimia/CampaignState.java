@@ -29,8 +29,34 @@ public final class CampaignState {
     public Set<String> seals = new LinkedHashSet<>();
     public Set<String> done = new LinkedHashSet<>();
     public Set<String> openGates = new LinkedHashSet<>();
-    public Map<Integer, Integer> landingCounts = new LinkedHashMap<>();
     public Map<String, Integer> dwellingStock = new LinkedHashMap<>();
     /** Клетки карты 66×66 в порядке строк экрана: индекс {@code y * width + x}. */
     public byte[] tiles;
+
+    // ---------------------------------------------------------------- город (оригинал §3.5–3.6)
+
+    /** Цель контракта (id крепости) или {@code null}. */
+    public String contractId;
+    /** Последний предложенный замок в очереди контрактов (индекс в списке крепостей, -1 — ещё не предлагали). */
+    public int contractCursor = -1;
+    /** Корабль у берега: клетка и исходный код клетки под ним (аналог 70D4/70D5/70D6 и D18B). */
+    public int shipX = -1;
+    public int shipY = -1;
+    public int shipUnder;
+    /** Заклинание каждого города (индекс {@link core.model.Spell}) — назначается при старте похода. */
+    public Map<String, Integer> townSpells = new LinkedHashMap<>();
+    /** Текущий запас работников города: плотники, лесорубы, землекопы, камнетесы (порядок экрана). */
+    public Map<String, int[]> townWorkers = new LinkedHashMap<>();
+    /** Рынок: город, для которого сгенерированы цены (аналог 0xD50), и три колонки по 7 товаров. */
+    public String marketTown;
+    public int[] marketStock;
+    public int[] marketBuy;
+    public int[] marketSell;
+    /** Обоз героя (аналог 707C) и максимальная цена покупки (708A). */
+    public int[] convoy = new int[Campaign.GOODS];
+    public int[] maxBuy = new int[Campaign.GOODS];
+    /** Шагов с последнего выхода с рынка (аналог 0xD4F); больше 40 — цены обновляются. */
+    public int marketSteps;
+    /** Переключатель недельного пополнения работников (аналог 0xC68): при 1 — пополнить случайный город. */
+    public int weekParity = 1;
 }

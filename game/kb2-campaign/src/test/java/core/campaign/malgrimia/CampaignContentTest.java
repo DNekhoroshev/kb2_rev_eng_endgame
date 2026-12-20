@@ -12,6 +12,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -68,6 +69,47 @@ class CampaignContentTest {
         assertEquals(61, c.y());
         assertEquals(52, c.weeksLeft());
         assertEquals(200, c.dayPoints());
+    }
+
+    @Test
+    void townsStandOnTheShore() throws IOException {
+        Campaign c = Campaign.start(TestSupport.dima(), Content.load(), TestSupport.originalTroops(), 1, true, null);
+        for (String id : List.of("A", "B")) {
+            Content.MapObject town = c.object("town", id);
+            assertNotNull(town);
+            boolean nearWater = false;
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    if (dx == 0 && dy == 0) {
+                        continue;
+                    }
+                    int code = c.tileAt(town.x() + dx, town.y() + dy);
+                    if (code >= 0x30 && code <= 0x3F) {
+                        nearWater = true;
+                    }
+                }
+            }
+            assertTrue(nearWater, "город " + id + " должен стоять на берегу у воды");
+        }
+    }
+
+    @Test
+    void townsHaveWorkerStockAndMarketSpread() {
+        Content c = Content.load();
+        for (Content.MapObject o : c.map().objects()) {
+            if ("town".equals(o.type())) {
+                assertNotNull(o.workers(), "запас работников " + o.id());
+                assertEquals(4, o.workers().length, o.id());
+                assertNotNull(o.marketSpread(), "разброс цен " + o.id());
+                assertEquals(7, o.marketSpread().length, o.id());
+                for (int s : o.marketSpread()) {
+                    assertTrue(s >= 20 && s <= 80, "разброс цен " + o.id() + ": " + s);
+                }
+            } else {
+                assertNull(o.workers(), o.type() + ":" + o.id());
+                assertNull(o.marketSpread(), o.type() + ":" + o.id());
+            }
+        }
     }
 
     @Test

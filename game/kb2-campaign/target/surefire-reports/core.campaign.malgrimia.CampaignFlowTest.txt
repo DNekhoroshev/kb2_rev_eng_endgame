@@ -1,4 +1,0 @@
--------------------------------------------------------------------------------
-Test set: core.campaign.malgrimia.CampaignFlowTest
--------------------------------------------------------------------------------
-Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.208 s -- in core.campaign.malgrimia.CampaignFlowTest

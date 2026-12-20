@@ -164,25 +164,6 @@ class CampaignFlowTest {
     }
 
     @Test
-    void townReinforceBuysBackToLandingCounts() throws IOException {
-        Campaign c = trial();
-        Hero h = c.hero();
-        h.army.set(0, new Army.Stack(23, 15));
-        long goldBefore = h.gold;
-        List<String> report = c.townReinforce();
-        assertEquals(20, h.army.countOf(23));
-        assertEquals(goldBefore - 5L * 10_000, h.gold);
-        assertTrue(report.stream().anyMatch(s -> s.contains("ДРАКОНЫ")));
-        assertTrue(c.townReinforce().isEmpty(), "повторно пополнять нечего");
-
-        h.gold = 0;
-        h.army.set(1, new Army.Stack(18, 100));
-        List<String> poor = c.townReinforce();
-        assertEquals(100, h.army.countOf(18), "без золота отряды не покупаются");
-        assertTrue(poor.stream().anyMatch(s -> s.contains("золота")));
-    }
-
-    @Test
     void dwellingRecruitRespectsStockAuthorityAndGold() throws IOException {
         Campaign c = trial();
         Hero h = c.hero();
@@ -201,6 +182,39 @@ class CampaignFlowTest {
         h.gold = goldAfter;
         h.authority = 1000;
         assertFalse(c.recruit("d30", 1), "предел авторитета");
+    }
+
+    @Test
+    void townAndDwellingDialogsDoNotMoveHero() throws IOException {
+        Campaign c = trial();
+        for (Content.MapObject obj : List.of(
+                c.object("town", "A"), c.object("town", "B"), c.object("dwelling", "d30"))) {
+            assertNotNull(obj);
+            boolean tested = false;
+            int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+            for (int[] d : dirs) {
+                int hx = obj.x() - d[0];
+                int hy = obj.y() - d[1];
+                if (!WorldMap.inside(hx, hy) || !Campaign.isWalkable(c.tileAt(hx, hy))
+                        || c.objectAt(hx, hy) != null) {
+                    continue;
+                }
+                c.state().x = hx;
+                c.state().y = hy;
+                Campaign.MoveResult r = c.move(d[0], d[1]);
+                if ("town".equals(obj.type())) {
+                    assertEquals(Campaign.Outcome.TOWN, r.outcome());
+                } else {
+                    assertEquals(Campaign.Outcome.DWELLING, r.outcome());
+                }
+                assertEquals(obj.id(), r.id());
+                assertEquals(hx, c.x(), "герой остаётся на месте после " + obj.id());
+                assertEquals(hy, c.y(), "герой остаётся на месте после " + obj.id());
+                tested = true;
+                break;
+            }
+            assertTrue(tested, "найдена клетка рядом с " + obj.id());
+        }
     }
 
     @Test

@@ -13,6 +13,7 @@ import core.campaign.malgrimia.CampaignSave;
 import core.campaign.malgrimia.CampaignState;
 import core.campaign.malgrimia.Content;
 import core.campaign.malgrimia.EntryGate;
+import core.campaign.malgrimia.Garrisons;
 import core.legacy.ImportedGame;
 import core.legacy.LegacyResources;
 import core.legacy.SaveImporter;
@@ -39,6 +40,11 @@ public final class MalgrimiaGame extends ApplicationAdapter {
 
     private enum Dialog { NONE, TOWN, DWELLING, CONFIRM_FORTRESS, CONFIRM_AMBUSH, RETREAT, REORDER }
 
+    /** Экраны диалога города (меню 1..7 и подэкраны оригинала). */
+    private enum TownScreen { MENU, CONTRACT, CASTLE, WORKERS, MARKET, QUANTITY }
+
+    private enum QuantityKind { WORKER, BUY_GOOD, SELL_GOOD }
+
     private record SaveEntry(String name, ImportedGame game, String error, List<String> missing) {
     }
 
@@ -60,6 +66,14 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     private Dialog dialog = Dialog.NONE;
     private String dialogId;
     private String statusMessage = "";
+    private TownScreen townScreen = TownScreen.MENU;
+    private Campaign.ContractOffer townOffer;
+    private Campaign.CastleInfo townCastle;
+    private boolean marketSell;
+    private QuantityKind quantityKind;
+    private int quantityIndex;
+    private TownScreen quantityReturn = TownScreen.MENU;
+    private String quantityInput = "";
     private final List<SaveEntry> saves = new ArrayList<>();
     private int saveIndex;
     private Campaign.Worker pendingWorker;
@@ -360,6 +374,8 @@ public final class MalgrimiaGame extends ApplicationAdapter {
             case TOWN -> {
                 dialog = Dialog.TOWN;
                 dialogId = r.id();
+                townScreen = TownScreen.MENU;
+                statusMessage = "";
             }
             case DWELLING -> {
                 dialog = Dialog.DWELLING;
@@ -386,14 +402,7 @@ public final class MalgrimiaGame extends ApplicationAdapter {
 
     private void handleDialogInput() {
         switch (dialog) {
-            case TOWN -> {
-                if (key(Input.Keys.ENTER)) {
-                    List<String> report = campaign.townReinforce();
-                    statusMessage = report.isEmpty() ? "Пополнять нечего" : String.join("; ", report);
-                } else if (key(Input.Keys.ESCAPE) || key(Input.Keys.SPACE)) {
-                    dialog = Dialog.NONE;
-                }
-            }
+            case TOWN -> handleTownInput();
             case DWELLING -> {
                 if (key(Input.Keys.ESCAPE)) {
                     dialog = Dialog.NONE;
@@ -444,6 +453,171 @@ public final class MalgrimiaGame extends ApplicationAdapter {
                 }
             }
             default -> dialog = Dialog.NONE;
+        }
+    }
+
+    // ---------------------------------------------------------------- город: ввод (меню 1..7)
+
+    /** Цифра 0..9 с верхнего ряда или цифрового блока; -1 — не нажата. */
+    private static int digitPressed() {
+        int[][] keys = {
+                {Input.Keys.NUM_0, Input.Keys.NUMPAD_0, 0},
+                {Input.Keys.NUM_1, Input.Keys.NUMPAD_1, 1},
+                {Input.Keys.NUM_2, Input.Keys.NUMPAD_2, 2},
+                {Input.Keys.NUM_3, Input.Keys.NUMPAD_3, 3},
+                {Input.Keys.NUM_4, Input.Keys.NUMPAD_4, 4},
+                {Input.Keys.NUM_5, Input.Keys.NUMPAD_5, 5},
+                {Input.Keys.NUM_6, Input.Keys.NUMPAD_6, 6},
+                {Input.Keys.NUM_7, Input.Keys.NUMPAD_7, 7},
+                {Input.Keys.NUM_8, Input.Keys.NUMPAD_8, 8},
+                {Input.Keys.NUM_9, Input.Keys.NUMPAD_9, 9},
+        };
+        for (int[] k : keys) {
+            if (key(k[0]) || key(k[1])) {
+                return k[2];
+            }
+        }
+        return -1;
+    }
+
+    private void handleTownInput() {
+        int digit = digitPressed();
+        switch (townScreen) {
+            case MENU -> {
+                if (digit >= 1 && digit <= 7) {
+                    townMenuAction(digit);
+                } else if (key(Input.Keys.ESCAPE)) {
+                    closeTown();
+                }
+            }
+            case CONTRACT -> {
+                if (key(Input.Keys.Y)) {
+                    campaign.acceptContract();
+                    statusMessage = campaign.lastMessage();
+                    townScreen = TownScreen.MENU;
+                } else if (key(Input.Keys.N) || key(Input.Keys.ESCAPE)) {
+                    statusMessage = "";
+                    townScreen = TownScreen.MENU;
+                }
+            }
+            case CASTLE -> {
+                if (key(Input.Keys.ESCAPE) || key(Input.Keys.ENTER) || key(Input.Keys.SPACE)) {
+                    townScreen = TownScreen.MENU;
+                }
+            }
+            case WORKERS -> {
+                if (digit >= 1 && digit <= Campaign.TOWN_WORKER_TYPES) {
+                    openQuantity(QuantityKind.WORKER, digit - 1, TownScreen.WORKERS);
+                } else if (key(Input.Keys.ESCAPE)) {
+                    statusMessage = "";
+                    townScreen = TownScreen.MENU;
+                }
+            }
+            case MARKET -> {
+                if (key(Input.Keys.TAB)) {
+                    marketSell = !marketSell;
+                } else if (digit >= 1 && digit <= Campaign.GOODS) {
+                    openQuantity(marketSell ? QuantityKind.SELL_GOOD : QuantityKind.BUY_GOOD, digit - 1,
+                            TownScreen.MARKET);
+                } else if (key(Input.Keys.ESCAPE)) {
+                    campaign.leaveMarket(dialogId);
+                    statusMessage = "";
+                    townScreen = TownScreen.MENU;
+                }
+            }
+            case QUANTITY -> handleQuantityInput(digit);
+        }
+    }
+
+    private void townMenuAction(int item) {
+        statusMessage = "";
+        switch (item) {
+            case 1 -> {
+                townOffer = campaign.contractOffer();
+                if (townOffer == null) {
+                    statusMessage = campaign.lastMessage();
+                } else {
+                    townScreen = TownScreen.CONTRACT;
+                }
+            }
+            case 2 -> {
+                campaign.toggleShip(dialogId);
+                statusMessage = campaign.lastMessage();
+            }
+            case 3 -> {
+                townCastle = campaign.castleInfo();
+                if (townCastle == null) {
+                    statusMessage = campaign.lastMessage();
+                } else {
+                    townScreen = TownScreen.CASTLE;
+                }
+            }
+            case 4 -> {
+                campaign.buyTownSpell(dialogId);
+                statusMessage = campaign.lastMessage();
+            }
+            case 5 -> {
+                campaign.buySiegeEngine();
+                statusMessage = campaign.lastMessage();
+            }
+            case 6 -> townScreen = TownScreen.WORKERS;
+            case 7 -> {
+                campaign.market(dialogId);
+                marketSell = false;
+                townScreen = TownScreen.MARKET;
+            }
+            default -> {
+            }
+        }
+    }
+
+    private void closeTown() {
+        dialog = Dialog.NONE;
+        townScreen = TownScreen.MENU;
+        statusMessage = "";
+    }
+
+    private void openQuantity(QuantityKind kind, int index, TownScreen returnTo) {
+        quantityKind = kind;
+        quantityIndex = index;
+        quantityReturn = returnTo;
+        quantityInput = "";
+        statusMessage = "";
+        townScreen = TownScreen.QUANTITY;
+    }
+
+    private void handleQuantityInput(int digit) {
+        if (key(Input.Keys.ESCAPE)) {
+            quantityInput = "";
+            townScreen = quantityReturn;
+            return;
+        }
+        if (key(Input.Keys.BACKSPACE)) {
+            if (!quantityInput.isEmpty()) {
+                quantityInput = quantityInput.substring(0, quantityInput.length() - 1);
+            }
+            return;
+        }
+        if (key(Input.Keys.ENTER)) {
+            if (quantityInput.isEmpty()) {
+                townScreen = quantityReturn;
+                return;
+            }
+            int qty = Integer.parseInt(quantityInput);
+            if (quantityKind == QuantityKind.WORKER) {
+                campaign.buyWorkers(dialogId, quantityIndex, qty);
+            } else if (quantityKind == QuantityKind.BUY_GOOD) {
+                campaign.buyGoods(quantityIndex, qty);
+            } else {
+                campaign.sellGoods(quantityIndex, qty);
+            }
+            statusMessage = campaign.lastMessage();
+            quantityInput = "";
+            townScreen = quantityReturn;
+            return;
+        }
+        if (digit >= 0 && quantityInput.length() < 4 && !(quantityInput.isEmpty() && digit == 0)) {
+            quantityInput += digit;
         }
     }
 
@@ -971,6 +1145,15 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     }
 
     private void drawTile(int code, int x, int y) {
+        if (code == WorldMap.SHIP) {
+            // корабль у берега (оригинальный тайл 0x0E) — спрайт нулевого банка поверх воды
+            canvas.fillRect(x, y, 96, 60, 0x0000AA);
+            Assets.Sprite ship = assets.tileSprite(code);
+            if (ship != null) {
+                canvas.blitSprite(ship, x, y, 96, 60, true);
+            }
+            return;
+        }
         if (code == WorldMap.BLACK_ROCK || code == WorldMap.LOCKED_GATE || code == WorldMap.DEEP_WATER) {
             canvas.fillRect(x, y, 96, 60, 0x222222);
             Assets.Sprite sp = assets.tileSprite(code);
@@ -1102,24 +1285,117 @@ public final class MalgrimiaGame extends ApplicationAdapter {
 
     private void drawTownDialog() {
         Content.MapObject town = campaign.object("town", dialogId);
-        panel(80, 80, 480, 190);
-        canvas.text(town != null ? town.title() : "Город", 92, 90, Canvas.YELLOW);
-        canvas.text("Золото: " + campaign.hero().gold + "   Авторитет: " + campaign.hero().command(), 92, 104, Canvas.WHITE);
-        int y = 120;
-        canvas.text("Армия:", 92, y, Canvas.GRAY);
-        y += 11;
-        for (int i = 0; i < Army.FRONT; i++) {
-            Army.Stack s = campaign.hero().army.get(i);
-            if (s != null) {
-                canvas.text(troopName(s.type()) + " x" + s.count(), 100, y, Canvas.WHITE);
-                y += 10;
+        String title = town != null && town.title() != null ? town.title() : "Город";
+        switch (townScreen) {
+            case CONTRACT -> drawTownContract(title);
+            case CASTLE -> drawTownCastle(title);
+            case WORKERS -> drawTownWorkers(title);
+            case MARKET -> drawTownMarket(title);
+            case QUANTITY -> {
+                if (quantityReturn == TownScreen.WORKERS) {
+                    drawTownWorkers(title);
+                } else {
+                    drawTownMarket(title);
+                }
+                drawTownQuantity();
+            }
+            default -> drawTownMenu(title);
+        }
+    }
+
+    private void drawTownMenu(String title) {
+        panel(80, 70, 480, 215);
+        canvas.text("Город " + title, 92, 80, Canvas.YELLOW);
+        canvas.text("Деньги: $" + campaign.hero().gold, 330, 80, Canvas.WHITE);
+        int y = 96;
+        for (String line : campaign.townMenu(dialogId)) {
+            canvas.text(line, 100, y, Canvas.WHITE);
+            y += 12;
+        }
+        y += 4;
+        canvas.text("Клавиши \"1\"..\"7\" активны  Esc-выход", 92, y, Canvas.GRAY);
+        y += 14;
+        drawStatus(y);
+    }
+
+    private void drawStatus(int y) {
+        if (!statusMessage.isEmpty()) {
+            canvas.paragraph(statusMessage, 92, y, 56, 11, Canvas.CYAN, 3);
+        }
+    }
+
+    private void drawTownContract(String title) {
+        panel(90, 100, 460, 130);
+        canvas.text("Контракт", 102, 110, Canvas.YELLOW);
+        if (townOffer == null) {
+            return;
+        }
+        canvas.text("Нужно взять замок: " + townOffer.title(), 102, 126, Canvas.WHITE);
+        canvas.text("Он оценен по контракту в: $" + townOffer.estimate(), 102, 140, Canvas.WHITE);
+        canvas.text("Вы согласны заключить контракт? (Y-да/N-нет)", 102, 158, Canvas.CYAN);
+        canvas.text("Y - заключить   N/Esc - нет", 102, 186, Canvas.GREEN);
+        drawStatus(204);
+    }
+
+    private void drawTownCastle(String title) {
+        panel(90, 85, 460, 165);
+        canvas.text("Замок " + (townCastle != null ? townCastle.title() : ""), 102, 95, Canvas.YELLOW);
+        int y = 112;
+        if (townCastle != null) {
+            for (Campaign.StackInfo s : townCastle.stacks()) {
+                canvas.text(s.troop() + " : " + s.qualitative(), 110, y, Canvas.WHITE);
+                y += 12;
             }
         }
-        canvas.text("Enter - Пополнить ряды (до состава при высадке)", 92, 200, Canvas.GREEN);
-        canvas.text("Esc - выйти", 92, 212, Canvas.GRAY);
-        if (!statusMessage.isEmpty()) {
-            canvas.paragraph(statusMessage, 92, 228, 56, 11, Canvas.CYAN, 3);
+        canvas.text("Esc - назад", 102, y + 10, Canvas.GRAY);
+    }
+
+    private void drawTownWorkers(String title) {
+        panel(90, 75, 460, 170);
+        canvas.text("РАБОТНИКИ", 102, 85, Canvas.YELLOW);
+        canvas.text("Золото: $" + campaign.hero().gold, 102, 99, Canvas.WHITE);
+        int[] stock = campaign.townWorkers(dialogId);
+        int y = 114;
+        for (int i = 0; i < Campaign.TOWN_WORKER_TYPES; i++) {
+            String line = (i + 1) + ") " + Campaign.TOWN_WORKER_NAMES[i] + " ($" + Campaign.TOWN_WORKER_PRICES[i]
+                    + "): " + stock[i];
+            canvas.text(line, 110, y, stock[i] > 0 ? Canvas.WHITE : Canvas.GRAY);
+            y += 12;
         }
+        canvas.text("1..4 - выбрать работников   Esc - назад", 102, y + 8, Canvas.GREEN);
+        drawStatus(y + 24);
+    }
+
+    private void drawTownMarket(String title) {
+        panel(50, 62, 540, 240);
+        canvas.text("Таб-купля/продажа  \"1\"..\"7\"-выбор товара  Esc-выход", 62, 72, Canvas.YELLOW);
+        String mode = marketSell ? "Продать(за#1)" : "Купить(за#1)";
+        canvas.text(mode + "   Деньги: $" + campaign.hero().gold + "   " + (marketSell ? "ПРОДАЖА" : "КУПЛЯ"),
+                62, 86, Canvas.CYAN);
+        List<Campaign.MarketRow> rows = campaign.market(dialogId);
+        int y = 104;
+        for (int g = 0; g < rows.size(); g++) {
+            Campaign.MarketRow r = rows.get(g);
+            int first = marketSell ? campaign.state().convoy[g] : r.stock();
+            String line = String.format("%d) %-8s %4d %4d %4d", g + 1, r.name(), first, r.buy(), r.sell());
+            canvas.text(line, 62, y, first > 0 ? Canvas.WHITE : Canvas.GRAY);
+            y += 12;
+        }
+        canvas.text("Tab - купля/продажа   1..7 - количество   Esc - назад", 62, y + 6, Canvas.GREEN);
+        drawStatus(y + 22);
+    }
+
+    private void drawTownQuantity() {
+        panel(170, 130, 300, 86);
+        canvas.text("Сколько?", 182, 140, Canvas.YELLOW);
+        String what = switch (quantityKind) {
+            case WORKER -> Campaign.TOWN_WORKER_NAMES[quantityIndex];
+            case BUY_GOOD -> "Купить: " + Campaign.GOODS_NAMES[quantityIndex];
+            case SELL_GOOD -> "Продать: " + Campaign.GOODS_NAMES[quantityIndex];
+        };
+        canvas.text(what, 182, 156, Canvas.WHITE);
+        canvas.text((quantityInput.isEmpty() ? "_" : quantityInput), 182, 170, Canvas.CYAN);
+        canvas.text("Enter - ок   Esc - отмена", 182, 192, Canvas.GRAY);
     }
 
     private void drawDwellingDialog() {
@@ -1149,7 +1425,7 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         Content.MapObject f = campaign.object("fortress", dialogId);
         panel(120, 110, 400, 130);
         canvas.text("Штурм крепости", 132, 120, Canvas.YELLOW);
-        canvas.text(f != null ? f.title() : dialogId, 132, 136, Canvas.WHITE);
+        canvas.text(f != null ? Garrisons.title(campaign.content(), f.id()) : dialogId, 132, 136, Canvas.WHITE);
         if (f != null && f.onCapture() != null) {
             StringBuilder sb = new StringBuilder("Награда: ");
             for (Content.Effect e : f.onCapture()) {

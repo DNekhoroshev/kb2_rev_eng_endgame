@@ -12,6 +12,8 @@ public final class WorldMap {
     public static final int TOWN = 0x07;
     public static final int DWELLING = 0x08;
     public static final int CHEST = 0x0A;
+    /** Корабль героя у берега (оригинальный тайл 0x0E, ставится из города). */
+    public static final int SHIP = 0x0E;
     public static final int DESERT = 0x2F;
     public static final int WATER = 0x3F;
     public static final int FOREST = 0x4F;

@@ -22,8 +22,14 @@ public record Content(MapData map, Balance balance, List<TroopType> troops) {
     public record Effect(String openGate, String grantSeal) {
     }
 
+    /**
+     * Объект карты. У городов есть данные [НОВОЕ]: {@code workers} — стартовый запас работников
+     * (плотники, лесорубы, землекопы, камнетесы — порядок экрана оригинала), {@code marketSpread} —
+     * разброс цен рынка по 7 товарам (20..80). У остальных объектов эти поля {@code null}.
+     */
     public record MapObject(String type, String id, int x, int y, String title, int troop, String kind,
-                            int authority, int resurrections, List<Effect> onCapture, int[][] cells) {
+                            int authority, int resurrections, List<Effect> onCapture, int[][] cells,
+                            int[] workers, int[] marketSpread) {
     }
 
     public record MapData(String id, int width, int height, Map<String, String> legend, Point start,

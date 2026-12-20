@@ -57,9 +57,24 @@ public final class CampaignSave {
         public List<String> seals = new ArrayList<>();
         public List<String> done = new ArrayList<>();
         public List<String> openGates = new ArrayList<>();
-        public Map<Integer, Integer> landingCounts = new LinkedHashMap<>();
         public Map<String, Integer> dwellingStock = new LinkedHashMap<>();
         public int[] tiles;
+
+        public String contractId;
+        public int contractCursor = -1;
+        public int shipX = -1;
+        public int shipY = -1;
+        public int shipUnder;
+        public Map<String, Integer> townSpells = new LinkedHashMap<>();
+        public Map<String, int[]> townWorkers = new LinkedHashMap<>();
+        public String marketTown;
+        public int[] marketStock;
+        public int[] marketBuy;
+        public int[] marketSell;
+        public int[] convoy = new int[Campaign.GOODS];
+        public int[] maxBuy = new int[Campaign.GOODS];
+        public int marketSteps;
+        public int weekParity = 1;
     }
 
     public static void write(Path file, CampaignState s) throws IOException {
@@ -120,8 +135,25 @@ public final class CampaignSave {
         d.seals = new ArrayList<>(s.seals);
         d.done = new ArrayList<>(s.done);
         d.openGates = new ArrayList<>(s.openGates);
-        d.landingCounts = new LinkedHashMap<>(s.landingCounts);
         d.dwellingStock = new LinkedHashMap<>(s.dwellingStock);
+        d.contractId = s.contractId;
+        d.contractCursor = s.contractCursor;
+        d.shipX = s.shipX;
+        d.shipY = s.shipY;
+        d.shipUnder = s.shipUnder;
+        d.townSpells = new LinkedHashMap<>(s.townSpells);
+        d.townWorkers = new LinkedHashMap<>();
+        for (Map.Entry<String, int[]> e : s.townWorkers.entrySet()) {
+            d.townWorkers.put(e.getKey(), e.getValue() == null ? null : e.getValue().clone());
+        }
+        d.marketTown = s.marketTown;
+        d.marketStock = s.marketStock == null ? null : s.marketStock.clone();
+        d.marketBuy = s.marketBuy == null ? null : s.marketBuy.clone();
+        d.marketSell = s.marketSell == null ? null : s.marketSell.clone();
+        d.convoy = s.convoy == null ? new int[Campaign.GOODS] : s.convoy.clone();
+        d.maxBuy = s.maxBuy == null ? new int[Campaign.GOODS] : s.maxBuy.clone();
+        d.marketSteps = s.marketSteps;
+        d.weekParity = s.weekParity;
         if (s.tiles != null) {
             d.tiles = new int[s.tiles.length];
             for (int i = 0; i < s.tiles.length; i++) {
@@ -186,8 +218,31 @@ public final class CampaignSave {
         s.seals = d.seals != null ? new LinkedHashSet<>(d.seals) : new LinkedHashSet<>();
         s.done = d.done != null ? new LinkedHashSet<>(d.done) : new LinkedHashSet<>();
         s.openGates = d.openGates != null ? new LinkedHashSet<>(d.openGates) : new LinkedHashSet<>();
-        s.landingCounts = d.landingCounts != null ? new LinkedHashMap<>(d.landingCounts) : new LinkedHashMap<>();
         s.dwellingStock = d.dwellingStock != null ? new LinkedHashMap<>(d.dwellingStock) : new LinkedHashMap<>();
+        s.contractId = d.contractId;
+        s.contractCursor = d.contractCursor;
+        s.shipX = d.shipX;
+        s.shipY = d.shipY;
+        s.shipUnder = d.shipUnder;
+        s.townSpells = d.townSpells != null ? new LinkedHashMap<>(d.townSpells) : new LinkedHashMap<>();
+        s.townWorkers = new LinkedHashMap<>();
+        if (d.townWorkers != null) {
+            for (Map.Entry<String, int[]> e : d.townWorkers.entrySet()) {
+                if (e.getValue() != null && e.getValue().length == Campaign.TOWN_WORKER_TYPES) {
+                    s.townWorkers.put(e.getKey(), e.getValue().clone());
+                }
+            }
+        }
+        s.marketTown = d.marketTown;
+        s.marketStock = copyMarket(d.marketStock);
+        s.marketBuy = copyMarket(d.marketBuy);
+        s.marketSell = copyMarket(d.marketSell);
+        s.convoy = d.convoy != null && d.convoy.length == Campaign.GOODS
+                ? d.convoy.clone() : new int[Campaign.GOODS];
+        s.maxBuy = d.maxBuy != null && d.maxBuy.length == Campaign.GOODS
+                ? d.maxBuy.clone() : new int[Campaign.GOODS];
+        s.marketSteps = d.marketSteps;
+        s.weekParity = d.weekParity;
         if (d.tiles != null) {
             s.tiles = new byte[d.tiles.length];
             for (int i = 0; i < d.tiles.length; i++) {
@@ -195,5 +250,9 @@ public final class CampaignSave {
             }
         }
         return s;
+    }
+
+    private static int[] copyMarket(int[] src) {
+        return src != null && src.length == Campaign.GOODS ? src.clone() : null;
     }
 }

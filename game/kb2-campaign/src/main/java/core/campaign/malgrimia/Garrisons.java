@@ -37,6 +37,12 @@ public final class Garrisons {
         return out;
     }
 
+    /** Название гарнизона из garrisons.json (у крепостей в map.json своего title нет). */
+    public static String title(Content content, String garrisonId) {
+        Content.Garrison g = content.balance().garrisons().get(garrisonId);
+        return g != null && g.title() != null ? g.title() : garrisonId;
+    }
+
     /** Оценка суммарного HP гарнизона — для подсказок интерфейса. */
     public static long totalHp(Content content, String garrisonId, long scale, TroopCatalog catalog) {
         long sum = 0;
