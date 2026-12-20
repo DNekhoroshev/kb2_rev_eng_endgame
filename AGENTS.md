@@ -10,6 +10,7 @@ A reverse-engineering study of the 1993 DOS game **King's Bounty 2** by Sergey P
 - `reverse/` — exported assets (`export/png`, `export/json`) and Python analysis scripts.
 - `game/` — the Maven multi-module implementation (the actual deliverable).
 - `task/task1.md` — original assignment.
+- `KB2.EXE` - executable file of original game
 
 ## Commands
 
