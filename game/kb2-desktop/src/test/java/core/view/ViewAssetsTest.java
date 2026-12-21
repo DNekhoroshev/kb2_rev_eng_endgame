@@ -3,6 +3,8 @@ package core.view;
 import core.legacy.LegacyResources;
 import core.legacy.SaveImporter;
 import core.legacy.TroopRecords;
+import core.campaign.malgrimia.Campaign;
+import core.model.WorldMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,6 +20,23 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ViewAssetsTest {
+
+    @Test
+    void цветаОбзораЗемлиПоОригинальнойПалитре() {
+        assertEquals(Canvas.BLACK, ContinentMap.color(Campaign.UNKNOWN_TILE));
+        assertEquals(Canvas.GREEN, ContinentMap.color(WorldMap.GRASS));
+        for (int mask = 0; mask < 16; mask++) {
+            assertEquals(Canvas.EGA[14], ContinentMap.color(0x20 | mask));
+            assertEquals(Canvas.EGA[9], ContinentMap.color(0x30 | mask));
+            assertEquals(Canvas.EGA[2], ContinentMap.color(0x40 | mask));
+            assertEquals(Canvas.EGA[6], ContinentMap.color(0x50 | mask));
+        }
+        assertEquals(Canvas.WHITE, ContinentMap.color(WorldMap.SHIP));
+        assertEquals(Canvas.EGA[13], ContinentMap.color(WorldMap.TOWN));
+        assertEquals(Canvas.EGA[13], ContinentMap.color(WorldMap.DWELLING));
+        assertEquals(Canvas.DARK_GRAY, ContinentMap.color(WorldMap.CASTLE_GATE));
+        assertEquals(Canvas.GRAY, ContinentMap.color(WorldMap.BRIDGE));
+    }
 
     @Test
     void loadsOriginalResourcesFromClasspath() throws IOException {

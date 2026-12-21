@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -59,6 +60,8 @@ public final class CampaignSave {
         public List<String> openGates = new ArrayList<>();
         public Map<String, Integer> dwellingStock = new LinkedHashMap<>();
         public int[] tiles;
+        public long[] explored;
+        public boolean ownsContinentMap;
 
         public String contractId;
         public int contractCursor = -1;
@@ -156,6 +159,8 @@ public final class CampaignSave {
         d.maxBuy = s.maxBuy == null ? new int[Campaign.GOODS] : s.maxBuy.clone();
         d.marketSteps = s.marketSteps;
         d.weekParity = s.weekParity;
+        d.explored = s.explored.toLongArray();
+        d.ownsContinentMap = s.ownsContinentMap;
         if (s.tiles != null) {
             d.tiles = new int[s.tiles.length];
             for (int i = 0; i < s.tiles.length; i++) {
@@ -246,6 +251,10 @@ public final class CampaignSave {
                 ? d.maxBuy.clone() : new int[Campaign.GOODS];
         s.marketSteps = d.marketSteps;
         s.weekParity = d.weekParity;
+        if (d.explored != null) {
+            s.explored = BitSet.valueOf(d.explored);
+        }
+        s.ownsContinentMap = d.ownsContinentMap;
         if (d.tiles != null) {
             s.tiles = new byte[d.tiles.length];
             for (int i = 0; i < d.tiles.length; i++) {

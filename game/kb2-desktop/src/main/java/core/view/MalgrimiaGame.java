@@ -40,7 +40,7 @@ import java.util.stream.Stream;
 public final class MalgrimiaGame extends ApplicationAdapter {
     private enum View { START, MAP, BATTLE, VICTORY, DEFEAT }
 
-    private enum Dialog { NONE, TOWN, DWELLING, CONFIRM_FORTRESS, CONFIRM_AMBUSH, RETREAT, REORDER }
+    private enum Dialog { NONE, CONTINENT_MAP, TOWN, DWELLING, CONFIRM_FORTRESS, CONFIRM_AMBUSH, RETREAT, REORDER }
 
     /** Экраны диалога города (меню 1..7 и подэкраны оригинала). */
     private enum TownScreen { MENU, CONTRACT, CASTLE, WORKERS, MARKET, QUANTITY }
@@ -64,9 +64,9 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     private Campaign campaign;
     private Campaign.WeekReport weekReport;
     private Battle battle;
-    private boolean battleFinished;
     private View view = View.START;
     private Dialog dialog = Dialog.NONE;
+    private boolean showFullMap;
     private String dialogId;
     private String statusMessage = "";
     private TownScreen townScreen = TownScreen.MENU;
@@ -222,15 +222,8 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         try {
             CampaignState st = CampaignSave.read(autosavePath);
             campaign = Campaign.resume(st, content, System.nanoTime(), autosavePath);
-            view = View.MAP;
-            dialog = Dialog.NONE;
-            pendingWorker = null;
             statusMessage = "Поход продолжен из автосохранения";
-            if (campaign.state().victory) {
-                view = View.VICTORY;
-            } else if (campaign.state().defeat) {
-                view = View.DEFEAT;
-            }
+            showCampaignState();
         } catch (IOException | RuntimeException ex) {
             statusMessage = "Не удалось прочитать автосохранение: " + ex.getMessage();
         }
@@ -318,6 +311,9 @@ public final class MalgrimiaGame extends ApplicationAdapter {
             selectWorker(Campaign.Worker.STONECUTTER);
         } else if (key(Input.Keys.D)) {
             selectWorker(Campaign.Worker.DIGGER);
+        } else if (key(Input.Keys.M)) {
+            dialog = Dialog.CONTINENT_MAP;
+            showFullMap = false;
         } else if (key(Input.Keys.F5)) {
             campaign.saveAutosave();
             statusMessage = "Поход сохранён";
@@ -400,6 +396,7 @@ public final class MalgrimiaGame extends ApplicationAdapter {
             case FORTRESS -> {
                 dialog = Dialog.CONFIRM_FORTRESS;
                 dialogId = r.id();
+                statusMessage = "";
             }
             case CASTLE -> startCastleBattle();
             case TRAP -> {
@@ -418,6 +415,13 @@ public final class MalgrimiaGame extends ApplicationAdapter {
 
     private void handleDialogInput() {
         switch (dialog) {
+            case CONTINENT_MAP -> {
+                if (key(Input.Keys.ESCAPE)) {
+                    dialog = Dialog.NONE;
+                } else if (key(Input.Keys.SPACE) && campaign.ownsContinentMap()) {
+                    showFullMap = !showFullMap;
+                }
+            }
             case TOWN -> handleTownInput();
             case DWELLING -> {
                 if (key(Input.Keys.ESCAPE)) {
@@ -430,13 +434,18 @@ public final class MalgrimiaGame extends ApplicationAdapter {
                 }
             }
             case CONFIRM_FORTRESS -> {
-                if (key(Input.Keys.ENTER)) {
+                if (campaign.canVisitLandOwner() && !campaign.ownsContinentMap()
+                        && (key(Input.Keys.NUM_1) || key(Input.Keys.NUMPAD_1))) {
+                    campaign.buyContinentMap();
+                    statusMessage = campaign.lastMessage();
+                } else if (key(Input.Keys.ENTER) && campaign.hero().siegeEngine) {
                     String id = dialogId;
                     dialog = Dialog.NONE;
                     startGarrison(id);
                 } else if (key(Input.Keys.ESCAPE)) {
                     dialog = Dialog.NONE;
-                    statusMessage = "Штурм отменён";
+                    statusMessage = campaign.canVisitLandOwner() && campaign.ownsContinentMap()
+                            ? "M - карта, пробел - сменить вид" : "Штурм отменён";
                 }
             }
             case CONFIRM_AMBUSH -> {
@@ -461,11 +470,9 @@ public final class MalgrimiaGame extends ApplicationAdapter {
                         reorderMark = -1;
                     }
                 } else if (key(Input.Keys.ENTER) || key(Input.Keys.C)) {
-                    dialog = Dialog.NONE;
                     startCastleBattle();
                 } else if (key(Input.Keys.ESCAPE)) {
-                    dialog = Dialog.NONE;
-                    statusMessage = "Можно вернуться к вратам замка и продолжить штурм";
+                    reorderMark = -1;
                 }
             }
             default -> dialog = Dialog.NONE;
@@ -664,19 +671,11 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     }
 
     private void startCastleBattle() {
-        Battle b = campaign.beginCastleBattle();
-        if (b == null) {
-            if (campaign.state().victory) {
-                view = View.VICTORY;
-            }
-            return;
-        }
-        setupBattle(b);
+        setupBattle(campaign.beginCastleBattle());
     }
 
     private void setupBattle(Battle b) {
         battle = b;
-        battleFinished = false;
         battleMode = 0;
         pendingSpell = null;
         spellTarget = null;
@@ -690,30 +689,34 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     }
 
     private void checkBattleEnd() {
-        if (battle == null || !battle.over() || battleFinished) {
+        if (battle == null || !battle.over()) {
             return;
         }
-        battleFinished = true;
-        String gid = campaign.pendingGarrison();
         campaign.finishBattle(battle);
         statusMessage = campaign.lastMessage();
+        showCampaignState();
+    }
+
+    /** Общий переход после боя и загрузки предбоевого сохранения. */
+    private void showCampaignState() {
+        battle = null;
         battleMode = 0;
         pendingSpell = null;
         spellTarget = null;
+        pendingWorker = null;
+        dialogId = null;
+        dialog = Dialog.NONE;
         if (campaign.state().defeat) {
             view = View.DEFEAT;
-            dialog = Dialog.NONE;
         } else if (campaign.state().victory) {
             view = View.VICTORY;
-            dialog = Dialog.NONE;
-        } else if (gid != null && gid.startsWith("T")) {
+        } else if (campaign.awaitingReorder()) {
             view = View.MAP;
             dialog = Dialog.REORDER;
             reorderSel = 0;
             reorderMark = -1;
         } else {
             view = View.MAP;
-            dialog = Dialog.NONE;
         }
     }
 
@@ -721,7 +724,7 @@ public final class MalgrimiaGame extends ApplicationAdapter {
 
     private void handleBattleInput() {
         if (battle == null) {
-            view = View.MAP;
+            showCampaignState();
             return;
         }
         if (battle.over()) {
@@ -1109,6 +1112,10 @@ public final class MalgrimiaGame extends ApplicationAdapter {
 
     private void drawMap() {
         canvas.clear(0x000000);
+        if (dialog == Dialog.REORDER) {
+            drawReorderDialog();
+            return;
+        }
         MapViewport view = MapViewport.at(campaign.x(), campaign.y());
         int camX = view.x();
         int camY = view.y();
@@ -1156,11 +1163,11 @@ public final class MalgrimiaGame extends ApplicationAdapter {
             return;
         }
         switch (dialog) {
+            case CONTINENT_MAP -> ContinentMap.draw(canvas, campaign, showFullMap);
             case TOWN -> drawTownDialog();
             case DWELLING -> drawDwellingDialog();
             case CONFIRM_FORTRESS -> drawFortressConfirm();
             case CONFIRM_AMBUSH -> drawAmbushConfirm();
-            case REORDER -> drawReorderDialog();
             default -> {
             }
         }
@@ -1270,6 +1277,11 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         y += 10;
         canvas.text("Землекопы " + h.workers.diggers, x, y, Canvas.WHITE);
         y += 14;
+        if (dialog == Dialog.CONTINENT_MAP) {
+            canvas.text("Карта земли", x, y, Canvas.YELLOW);
+            canvas.text(showFullMap ? "Весь континент" : "Разведанные земли", x, y + 12, Canvas.WHITE);
+            return;
+        }
         if (campaign.isAboardShip()) {
             canvas.text("На корабле", x, y, Canvas.CYAN);
             y += 10;
@@ -1284,6 +1296,8 @@ public final class MalgrimiaGame extends ApplicationAdapter {
             canvas.text(" - работник", x, y, Canvas.GRAY);
         }
         y += 10;
+        canvas.text("M - карта земли", x, y, Canvas.WHITE);
+        y += 10;
         canvas.text("F5 - сохранить", x, y, Canvas.GRAY);
         y += 10;
         canvas.text("Esc - к сейвам", x, y, Canvas.GRAY);
@@ -1294,6 +1308,20 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     private void drawMapBottom() {
         canvas.fillRect(0, 300, 480, 50, Canvas.BLACK);
         canvas.rect(0, 300, 480, 50, Canvas.GRAY);
+        if (dialog == Dialog.CONTINENT_MAP) {
+            canvas.fillRect(7, 308, 6, 6, Canvas.RED);
+            canvas.text("Ваше положение", 20, 307, Canvas.WHITE);
+            if (campaign.ownsContinentMap()) {
+                canvas.text(showFullMap ? "Пробел - только разведанные земли" : "Пробел - весь континент",
+                        7, 324, Canvas.CYAN);
+            } else if (campaign.landOwnerPresent()) {
+                canvas.text("Карту продаёт Хозяин Земли в Причальном остроге.", 7, 324, Canvas.CYAN);
+                canvas.text("Купите её до штурма крепости.", 7, 336, Canvas.GRAY);
+            } else {
+                canvas.text("Причальный острог взят. Доступна только разведка.", 7, 324, Canvas.GRAY);
+            }
+            return;
+        }
         String line = statusMessage;
         if (line == null || line.isEmpty()) {
             Content.MapObject o = campaign.objectAt(campaign.x(), campaign.y());
@@ -1488,6 +1516,10 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     }
 
     private void drawFortressConfirm() {
+        if (campaign.canVisitLandOwner()) {
+            drawLandOwner();
+            return;
+        }
         Content.MapObject f = campaign.object("fortress", dialogId);
         panel(120, 110, 400, 130);
         canvas.text("Штурм крепости", 132, 120, Canvas.YELLOW);
@@ -1509,6 +1541,26 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         canvas.text("Esc - отступить", 132, 200, Canvas.GRAY);
     }
 
+    private void drawLandOwner() {
+        panel(88, 78, 464, 168);
+        canvas.textCenter("ХОЗЯИН ЗЕМЛИ", 91, Canvas.YELLOW);
+        canvas.textCenter(Garrisons.title(content, dialogId), 107, Canvas.WHITE);
+        canvas.text("Золото: $" + campaign.hero().gold, 104, 129, Canvas.CYAN);
+        if (campaign.ownsContinentMap()) {
+            canvas.text("Полная карта куплена.", 104, 148, Canvas.GREEN);
+        } else {
+            canvas.text("1 - купить карту Мальгримии за $" + Campaign.CONTINENT_MAP_PRICE, 104, 148, Canvas.GREEN);
+            canvas.text("После захвата крепости купить карту нельзя.", 104, 162, Canvas.YELLOW);
+        }
+        if (campaign.hero().siegeEngine) {
+            canvas.text("Enter - штурмовать крепость и открыть мосты", 104, 187, Canvas.WHITE);
+            canvas.text("Перед боем делается автосохранение.", 104, 201, Canvas.GRAY);
+        } else {
+            canvas.text("Для штурма нужно стенобитное орудие.", 104, 187, Canvas.GRAY);
+        }
+        canvas.text("Esc - уйти", 104, 221, Canvas.GREEN);
+    }
+
     private void drawAmbushConfirm() {
         panel(130, 110, 380, 120);
         canvas.text("Засада в лабиринте!", 142, 122, Canvas.RED);
@@ -1519,8 +1571,10 @@ public final class MalgrimiaGame extends ApplicationAdapter {
 
     private void drawReorderDialog() {
         panel(70, 45, 500, 260);
-        canvas.text("Тёмный замок: перестановка отрядов", 82, 55, Canvas.YELLOW);
-        canvas.text("Боевые слоты 1-5, резерв 6-10", 82, 69, Canvas.GRAY);
+        String stage = campaign.nextCastleStage();
+        String title = content.balance().garrisons().get(stage).title();
+        canvas.textCenter("ТЁМНЫЙ ЗАМОК   /   " + stage + "   " + title, 55, Canvas.YELLOW);
+        canvas.text("Перестановка отрядов    Фронт 1-5    Резерв 6-10", 82, 69, Canvas.CYAN);
         int y = 86;
         for (int i = 0; i < Army.SIZE; i++) {
             Army.Stack s = campaign.hero().army.get(i);
@@ -1536,10 +1590,10 @@ public final class MalgrimiaGame extends ApplicationAdapter {
             y += 13;
         }
         canvas.text("Стрелки - выбрать   Space - пометить/поменять", 82, 228, Canvas.GREEN);
-        canvas.text("Enter - следующая стража   Esc - к карте", 82, 242, Canvas.GREEN);
+        canvas.text("Enter или C - в бой   Esc - снять отметку", 82, 242, Canvas.GREEN);
         canvas.text("Пополнить армию между боями нельзя.", 82, 262, Canvas.GRAY);
         if (!statusMessage.isEmpty()) {
-            canvas.text(statusMessage, 82, 280, Canvas.CYAN);
+            canvas.text(truncate(statusMessage, 59), 82, 280, Canvas.CYAN);
         }
     }
 

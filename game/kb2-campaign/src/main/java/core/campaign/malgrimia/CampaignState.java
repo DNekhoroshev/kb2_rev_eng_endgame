@@ -4,6 +4,7 @@ import core.model.Hero;
 import core.model.TroopType;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,6 +24,7 @@ public final class CampaignState {
     public int weeksLeft;
     public int dayPoints = 200;
     public int troopOfWeek;
+    /** Число выигранных боёв Тёмного замка. При 1 и 2 поход продолжается с перестановки. */
     public int castleStage;
     public boolean victory;
     public boolean defeat;
@@ -32,6 +34,9 @@ public final class CampaignState {
     public Map<String, Integer> dwellingStock = new LinkedHashMap<>();
     /** Клетки карты 66×66 в порядке строк экрана: индекс {@code y * width + x}. */
     public byte[] tiles;
+    /** Разведка Мальгримии в том же порядке, что и tiles. Покупка карты её не меняет. */
+    public BitSet explored = new BitSet();
+    public boolean ownsContinentMap;
 
     // ---------------------------------------------------------------- город (оригинал §3.5–3.6)
 

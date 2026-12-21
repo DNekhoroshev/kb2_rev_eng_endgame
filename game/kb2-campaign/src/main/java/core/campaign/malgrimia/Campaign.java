@@ -41,6 +41,8 @@ public final class Campaign {
     public static final int DESERT_PENALTY = 29;
     public static final int WHIRLPOOL_TIME = 29;
     public static final int TRAPS_VISIBLE_POWER = 20;
+    public static final int UNKNOWN_TILE = -1;
+    public static final int CONTINENT_MAP_PRICE = 6 * 3000;
 
     // ---------------------------------------------------------------- город: константы оригинала (§3.5–3.6)
 
@@ -94,7 +96,10 @@ public final class Campaign {
     private final Map<Long, Content.MapObject> objectsAt = new LinkedHashMap<>();
     private final Map<String, Content.MapObject> gatesById = new LinkedHashMap<>();
     private final List<Content.MapObject> allObjects;
-    private String pendingGarrison;
+    private record ActiveBattle(String garrison, Battle battle) {
+    }
+
+    private ActiveBattle activeBattle;
     private WeekReport pendingWeek;
 
     /** Денежные суммы на границе недели, до обработки клетки назначения. */
@@ -127,6 +132,7 @@ public final class Campaign {
         all.addAll(state.murlants);
         all.addAll(content.troops());
         this.catalog = new TroopCatalog(all);
+        revealViewport();
     }
 
     // ---------------------------------------------------------------- создание и загрузка
@@ -227,6 +233,20 @@ public final class Campaign {
         return state.victory || state.defeat;
     }
 
+    public boolean mapAvailable() {
+        return !over() && activeBattle == null && state.castleStage == 0;
+    }
+
+    /** Следующий этап по прогрессу. Условия входа в T1 проверяются при штурме. */
+    public String nextCastleStage() {
+        return over() || activeBattle != null || state.castleStage >= UndinBoss.STAGE_COUNT
+                ? null : UndinBoss.stageId(state.castleStage);
+    }
+
+    public boolean awaitingReorder() {
+        return state.castleStage > 0 && nextCastleStage() != null;
+    }
+
     public boolean trapsVisible() {
         return state.hero.magicPower >= TRAPS_VISIBLE_POWER;
     }
@@ -245,6 +265,61 @@ public final class Campaign {
 
     public int tileAt(int x, int y) {
         return map.get(x, y);
+    }
+
+    /** FUN_2549_083f: запоминается всё видимое окно, включая углы. */
+    private void revealViewport() {
+        MapViewport view = MapViewport.at(x(), y());
+        for (int y = view.y(); y < view.y() + MapViewport.SIZE; y++) {
+            int start = y * WorldMap.SIZE + view.x();
+            state.explored.set(start, start + MapViewport.SIZE);
+        }
+    }
+
+    private void moveTo(int x, int y) {
+        state.x = x;
+        state.y = y;
+        revealViewport();
+    }
+
+    public boolean ownsContinentMap() {
+        return state.ownsContinentMap;
+    }
+
+    public boolean landOwnerPresent() {
+        Content.MapObject fort = object("fortress", "G1");
+        return fort != null && !isDone(fort);
+    }
+
+    /** Аудиенция у Хозяина Земли доступна до захвата G1, даже без осадного орудия. */
+    public boolean canVisitLandOwner() {
+        Content.MapObject fort = object("fortress", "G1");
+        return mapAvailable() && !isAboardShip() && landOwnerPresent()
+                && x() == fort.x() && y() == fort.y() + 1;
+    }
+
+    /** FUN_15ff_333b и FUN_1968_0430: однократная покупка за полную цену. */
+    public boolean buyContinentMap() {
+        if (!canVisitLandOwner() || ownsContinentMap()) {
+            return false;
+        }
+        if (hero().gold < CONTINENT_MAP_PRICE) {
+            lastMessage = "Не хватает золота для покупки карты";
+            return false;
+        }
+        hero().gold -= CONTINENT_MAP_PRICE;
+        state.ownsContinentMap = true;
+        lastMessage = "Нажмите M, затем пробел для обзора всей земли.";
+        return true;
+    }
+
+    /** FUN_1968_4eb2: полная карта лишь временно отключает проверку разведки. */
+    public int overviewTile(int x, int y, boolean full) {
+        if (!WorldMap.inside(x, y)) {
+            return UNKNOWN_TILE;
+        }
+        return (full && ownsContinentMap()) || state.explored.get(y * WorldMap.SIZE + x)
+                ? tileAt(x, y) : UNKNOWN_TILE;
     }
 
     public boolean isDone(Content.MapObject o) {
@@ -440,9 +515,28 @@ public final class Campaign {
 
     // ---------------------------------------------------------------- движение
 
+    private String assaultObstacle(Content.MapObject gate) {
+        if (isAboardShip()) {
+            return "Сначала высадитесь на берег";
+        }
+        if (x() != gate.x() || y() != gate.y() + 1) {
+            return "Вход в ворота только снизу";
+        }
+        if (!state.hero.siegeEngine) {
+            return "Вы должны купить стенобитное орудие.";
+        }
+        if ("castle".equals(gate.type()) && !Seals.complete(state.seals)) {
+            return "Врата Тёмного замка заперты тремя Печатями";
+        }
+        return null;
+    }
+
     public MoveResult move(int dx, int dy) {
         if (over()) {
             return new MoveResult(Outcome.GAME_OVER, null, lastMessage);
+        }
+        if (!mapAvailable()) {
+            return blocked("Сначала завершите бой или штурм");
         }
         if (Math.abs(dx) + Math.abs(dy) != 1) {
             return blocked("Ход только в соседнюю клетку");
@@ -463,19 +557,14 @@ public final class Campaign {
         }
 
         if (code == WorldMap.CASTLE_GATE && obj != null) {
-            if (isAboardShip()) {
-                return blocked("Сначала высадитесь на берег");
-            }
-            if (dx != 0 || dy != -1) {
-                return blocked("Вход в ворота только снизу");
-            }
-            if (!state.hero.siegeEngine) {
-                return blocked("Вы должны купить стенобитное орудие.");
+            String obstacle = assaultObstacle(obj);
+            if (obstacle != null) {
+                if ("G1".equals(obj.id()) && canVisitLandOwner()) {
+                    return new MoveResult(Outcome.FORTRESS, obj.id(), obstacle);
+                }
+                return blocked(obstacle);
             }
             if ("castle".equals(obj.type())) {
-                if (!Seals.complete(state.seals)) {
-                    return blocked("Врата Тёмного замка заперты тремя Печатями");
-                }
                 lastMessage = "Тёмный замок";
                 return new MoveResult(Outcome.CASTLE, obj.id(), lastMessage);
             }
@@ -497,8 +586,7 @@ public final class Campaign {
             disembark();
         }
         if (!stays) {
-            state.x = nx;
-            state.y = ny;
+            moveTo(nx, ny);
         }
         if (!spendStep(code)) {
             return new MoveResult(Outcome.GAME_OVER, null, lastMessage);
@@ -556,8 +644,7 @@ public final class Campaign {
                 loseTime(WHIRLPOOL_TIME);
                 Content.MapObject gate = gatesById.get(Seals.GATE);
                 if (gate != null) {
-                    state.x = gate.x();
-                    state.y = gate.y() + 1;
+                    moveTo(gate.x(), gate.y() + 1);
                 }
                 lastMessage = "Водоворот уносит к вратам (−" + WHIRLPOOL_TIME + " времени)";
                 return new MoveResult(Outcome.TRAP, kind, lastMessage);
@@ -650,7 +737,7 @@ public final class Campaign {
 
     /** Применяет работника к соседней клетке в направлении (dx, dy); тратит работника и 1 единицу времени. */
     public boolean useWorker(Worker w, int dx, int dy) {
-        if (over() || Math.abs(dx) + Math.abs(dy) != 1) {
+        if (!mapAvailable() || Math.abs(dx) + Math.abs(dy) != 1) {
             return false;
         }
         if (isAboardShip()) {
@@ -724,6 +811,9 @@ public final class Campaign {
 
     /** Строки меню города 1..7 как в оригинале (FUN_1968_1cc6). */
     public List<String> townMenu(String townId) {
+        if (!mapAvailable()) {
+            return List.of();
+        }
         TownSpell ts = townSpell(townId);
         List<String> out = new ArrayList<>();
         out.add("1) Заключить контракт");
@@ -763,6 +853,9 @@ public final class Campaign {
 
     /** Следующий незахваченный замок в очереди контрактов; {@code null}, если все взяты. */
     public ContractOffer contractOffer() {
+        if (!mapAvailable()) {
+            return null;
+        }
         List<Content.MapObject> castles = castles();
         int n = castles.size();
         for (int step = 1; step <= n; step++) {
@@ -789,7 +882,7 @@ public final class Campaign {
 
     /** Принять последнее предложенное контрактное предложение (клавиша Y в оригинале). */
     public boolean acceptContract() {
-        if (over()) {
+        if (!mapAvailable()) {
             return false;
         }
         List<Content.MapObject> castles = castles();
@@ -828,8 +921,9 @@ public final class Campaign {
     }
 
     private MoveResult moveShip(int x, int y, String message) {
-        state.x = state.shipX = x;
-        state.y = state.shipY = y;
+        state.shipX = x;
+        state.shipY = y;
+        moveTo(x, y);
         if (!spendStep(tileAt(x, y))) {
             return new MoveResult(Outcome.GAME_OVER, null, lastMessage);
         }
@@ -874,7 +968,7 @@ public final class Campaign {
 
     /** Купить корабль ($500) у города или отменить его. Пункт меню общий для всех городов. */
     public boolean toggleShip(String townId) {
-        if (over()) {
+        if (!mapAvailable()) {
             return false;
         }
         if (isAboardShip()) {
@@ -955,6 +1049,9 @@ public final class Campaign {
 
     /** Случайный незахваченный замок и качественный состав его гарнизона (пункт 3 меню города). */
     public CastleInfo castleInfo() {
+        if (!mapAvailable()) {
+            return null;
+        }
         List<Content.MapObject> free = new ArrayList<>();
         for (Content.MapObject o : castles()) {
             if (!isDone(o)) {
@@ -981,6 +1078,9 @@ public final class Campaign {
 
     /** Заклинание города и его цена DS:0766; назначается при старте похода. */
     public TownSpell townSpell(String townId) {
+        if (!mapAvailable()) {
+            return null;
+        }
         Integer idx = state.townSpells.get(townId);
         if (idx == null || idx < 0 || idx >= Spell.values().length) {
             idx = rollTownSpell();
@@ -991,7 +1091,7 @@ public final class Campaign {
 
     /** Купить заклинание города: только если в книге есть место (Σ заклинаний &lt; вместимости). */
     public boolean buyTownSpell(String townId) {
-        if (over()) {
+        if (!mapAvailable()) {
             return false;
         }
         Hero h = state.hero;
@@ -1018,7 +1118,7 @@ public final class Campaign {
     // --- стенобитное орудие (FUN_1968_1cc6, клавиша 5)
 
     public boolean buySiegeEngine() {
-        if (over()) {
+        if (!mapAvailable()) {
             return false;
         }
         Hero h = state.hero;
@@ -1040,6 +1140,9 @@ public final class Campaign {
 
     /** Текущий запас работников города: плотники, лесорубы, землекопы, камнетесы (порядок экрана). */
     public int[] townWorkers(String townId) {
+        if (!mapAvailable()) {
+            return new int[0];
+        }
         int[] stock = state.townWorkers.get(townId);
         if (stock == null || stock.length != TOWN_WORKER_TYPES) {
             stock = initialWorkers(townId);
@@ -1058,7 +1161,7 @@ public final class Campaign {
 
     /** Купля работников: index 0..3 в порядке экрана; при золоте &lt; 5001 — «скидка бедным» §3.2. */
     public boolean buyWorkers(String townId, int index, int qty) {
-        if (over() || index < 0 || index >= TOWN_WORKER_TYPES || qty <= 0) {
+        if (!mapAvailable() || index < 0 || index >= TOWN_WORKER_TYPES || qty <= 0) {
             return false;
         }
         if (object("town", townId) == null) {
@@ -1102,7 +1205,7 @@ public final class Campaign {
      * или после выхода с рынка прошло больше 40 шагов (аналог 0xD4F > 40).
      */
     public List<MarketRow> market(String townId) {
-        if (object("town", townId) == null) {
+        if (!mapAvailable() || object("town", townId) == null) {
             return List.of();
         }
         boolean stale = state.marketTown == null || !state.marketTown.equals(townId)
@@ -1148,13 +1251,16 @@ public final class Campaign {
 
     /** Выход с рынка: сброс счётчика шагов (аналог 0xD4F) и запоминание города (0xD50). */
     public void leaveMarket(String townId) {
+        if (!mapAvailable()) {
+            return;
+        }
         state.marketTown = townId;
         state.marketSteps = 0;
     }
 
     /** Купля товара g (0..6) на рынке; при золоте &lt; 5001 — «скидка бедным» §3.2. */
     public boolean buyGoods(int g, int qty) {
-        if (over() || g < 0 || g >= GOODS || qty <= 0 || state.marketStock == null) {
+        if (!mapAvailable() || g < 0 || g >= GOODS || qty <= 0 || state.marketStock == null) {
             return false;
         }
         if (qty > state.marketStock[g]) {
@@ -1182,7 +1288,7 @@ public final class Campaign {
 
     /** Продажа товара g из обоза по sell-цене города. */
     public boolean sellGoods(int g, int qty) {
-        if (over() || g < 0 || g >= GOODS || qty <= 0 || state.marketSell == null) {
+        if (!mapAvailable() || g < 0 || g >= GOODS || qty <= 0 || state.marketSell == null) {
             return false;
         }
         if (qty > state.convoy[g]) {
@@ -1206,7 +1312,7 @@ public final class Campaign {
 
     /** Наём в жилище: полная цена, не выше запаса и предела авторитета. */
     public boolean recruit(String dwellingId, int count) {
-        if (over() || count <= 0) {
+        if (!mapAvailable() || count <= 0) {
             return false;
         }
         Content.MapObject d = object("dwelling", dwellingId);
@@ -1258,11 +1364,11 @@ public final class Campaign {
     // ---------------------------------------------------------------- бой и штурмы
 
     public String pendingGarrison() {
-        return pendingGarrison;
+        return activeBattle == null ? null : activeBattle.garrison();
     }
 
     public void saveAutosave() {
-        if (autosavePath == null) {
+        if (autosavePath == null || activeBattle != null) {
             return;
         }
         try {
@@ -1272,44 +1378,58 @@ public final class Campaign {
         }
     }
 
-    /** Начинает бой с гарнизоном (G1..G4, T1..T3, ambush). Автосохранение пишется до боя. */
+    /** Бой на карте. Этапы Тёмного замка выбирает только сама кампания. */
     public Battle beginGarrisonBattle(String garrisonId) {
-        if (over()) {
-            throw new IllegalStateException("Поход уже завершён");
+        if (!mapAvailable() || List.of(UndinBoss.STAGES).contains(garrisonId)) {
+            throw new IllegalStateException("Этот бой сейчас недоступен");
         }
+        if (object("fortress", garrisonId) != null && !hero().siegeEngine) {
+            throw new IllegalStateException("Вы должны купить стенобитное орудие.");
+        }
+        return startBattle(garrisonId);
+    }
+
+    public Battle beginCastleBattle() {
+        String stage = nextCastleStage();
+        if (stage == null) {
+            throw new IllegalStateException("Штурм сейчас недоступен");
+        }
+        if (state.castleStage == 0) {
+            String obstacle = assaultObstacle(object("castle", "C"));
+            if (obstacle != null) {
+                throw new IllegalStateException(obstacle);
+            }
+        }
+        return startBattle(stage);
+    }
+
+    private Battle startBattle(String garrisonId) {
         Content.Garrison g = content.balance().garrisons().get(garrisonId);
         if (g == null) {
             throw new IllegalArgumentException("Нет гарнизона " + garrisonId);
         }
-        saveAutosave();
-        pendingGarrison = garrisonId;
         List<Battle.Enemy> enemies = Garrisons.build(content, garrisonId, state.scale, catalog);
         List<BattleRule> rules = UndinBoss.hasUndin(content, garrisonId)
                 ? List.of(new UndinRule()) : List.of();
         BattleSettings settings = new BattleSettings(state.hero.command(), state.hero.damageBonus,
                 state.troopOfWeek, state.hero.magicPower);
         Battle battle = new Battle(state.hero.army, catalog, enemies, settings, state.hero.spells, rules, rng);
+        saveAutosave();
+        activeBattle = new ActiveBattle(garrisonId, battle);
         battle.start();
         return battle;
     }
 
-    public Battle beginCastleBattle() {
-        if (state.castleStage >= UndinBoss.STAGE_COUNT) {
-            return null;
-        }
-        return beginGarrisonBattle(UndinBoss.stageId(state.castleStage));
-    }
-
     /** Обрабатывает итог боя: добыча, авторитет, Печати, этапы замка или поражение. */
     public void finishBattle(Battle battle) {
-        if (pendingGarrison == null) {
-            throw new IllegalStateException("Нет начатого боя");
+        if (activeBattle == null || activeBattle.battle() != battle) {
+            throw new IllegalStateException("Результат не относится к текущему бою");
         }
         if (!battle.over()) {
             throw new IllegalStateException("Бой ещё не окончен");
         }
-        String gid = pendingGarrison;
-        pendingGarrison = null;
+        String gid = activeBattle.garrison();
+        activeBattle = null;
         Hero h = state.hero;
         if (battle.state() == Battle.State.LOST) {
             state.defeat = true;
@@ -1372,7 +1492,7 @@ public final class Campaign {
     }
 
     public void openGate(String gateId) {
-        if (!state.openGates.add(gateId)) {
+        if (!mapAvailable() || !state.openGates.add(gateId)) {
             return;
         }
         openGateTiles(gateId);
@@ -1390,6 +1510,9 @@ public final class Campaign {
     }
 
     public void grantSeal(String seal) {
+        if (!mapAvailable()) {
+            return;
+        }
         state.seals.add(seal);
         if (Seals.complete(state.seals) && !state.openGates.contains(Seals.GATE)) {
             openGate(Seals.GATE);
@@ -1398,7 +1521,7 @@ public final class Campaign {
 
     /** Перестановка отрядов между боями Тёмного замка (слоты 0–4 боевые, 5–9 резерв). */
     public boolean swapSlots(int a, int b) {
-        if (a < 0 || b < 0 || a >= Army.SIZE || b >= Army.SIZE || a == b || over()) {
+        if (a < 0 || b < 0 || a >= Army.SIZE || b >= Army.SIZE || a == b || over() || activeBattle != null) {
             return false;
         }
         state.hero.army.swap(a, b);

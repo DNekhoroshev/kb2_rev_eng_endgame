@@ -368,6 +368,8 @@ class CampaignFlowTest {
         assertEquals(Battle.State.WON, b.state());
         c.finishBattle(b);
         assertTrue(c.state().done.contains("trap:ambush"));
+        assertTrue(c.mapAvailable());
+        assertFalse(c.awaitingReorder());
         assertTrue(c.hero().authority > 60_000);
     }
 
@@ -384,6 +386,8 @@ class CampaignFlowTest {
         long loot = b.loot();
         c.finishBattle(b);
         assertTrue(c.state().done.contains("fortress:G1"));
+        assertTrue(c.mapAvailable());
+        assertFalse(c.awaitingReorder());
         assertTrue(c.state().openGates.contains("a"));
         assertEquals(WorldMap.BRIDGE, c.tileAt(13, 49), "мост a открыт");
         assertEquals(WorldMap.BRIDGE, c.tileAt(43, 55));
@@ -421,13 +425,15 @@ class CampaignFlowTest {
         assertEquals(Campaign.Outcome.CASTLE, enter.outcome());
         assertEquals("C", enter.id());
 
-        assertTrue(c.swapSlots(0, 1));
-        assertTrue(c.swapSlots(0, 1));
         for (int stage = 0; stage < UndinBoss.STAGE_COUNT; stage++) {
+            if (stage > 0) {
+                assertTrue(c.awaitingReorder());
+                assertTrue(c.swapSlots(4, 5));
+                assertTrue(c.swapSlots(4, 5));
+            }
             Battle b = c.beginCastleBattle();
             assertNotNull(b);
-            assertTrue(c.swapSlots(4, 5), "между боями можно переставить отряды и резерв");
-            assertTrue(c.swapSlots(4, 5));
+            assertFalse(c.swapSlots(4, 5));
             AutoPlayer.playOut(b, 40_000);
             assertEquals(Battle.State.WON, b.state(), "этап " + stage);
             c.finishBattle(b);
