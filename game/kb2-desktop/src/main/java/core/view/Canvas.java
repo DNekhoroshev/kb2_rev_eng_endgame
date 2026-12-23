@@ -63,6 +63,11 @@ public final class Canvas {
     }
 
     public void blitIndexed(byte[] src, int sw, int sh, int dx, int dy, int dw, int dh, boolean transparent) {
+        blitIndexed(src, sw, sh, dx, dy, dw, dh, transparent, false);
+    }
+
+    private void blitIndexed(byte[] src, int sw, int sh, int dx, int dy, int dw, int dh,
+                             boolean transparent, boolean mirror) {
         if (src == null || dw <= 0 || dh <= 0) {
             return;
         }
@@ -77,7 +82,7 @@ public final class Canvas {
                 if (x < 0 || x >= W) {
                     continue;
                 }
-                int sx = px * sw / dw;
+                int sx = (mirror ? dw - 1 - px : px) * sw / dw;
                 int idx = src[sy * sw + sx] & 0xFF;
                 if (idx > 15 || (transparent && idx == TRANSPARENT)) {
                     continue;
@@ -88,6 +93,10 @@ public final class Canvas {
     }
 
     public void blitRgb(int[] argb, int sw, int sh, int dx, int dy, int dw, int dh) {
+        blitRgb(argb, sw, sh, dx, dy, dw, dh, false);
+    }
+
+    private void blitRgb(int[] argb, int sw, int sh, int dx, int dy, int dw, int dh, boolean mirror) {
         if (argb == null || dw <= 0 || dh <= 0) {
             return;
         }
@@ -102,7 +111,7 @@ public final class Canvas {
                 if (x < 0 || x >= W) {
                     continue;
                 }
-                int sx = px * sw / dw;
+                int sx = (mirror ? dw - 1 - px : px) * sw / dw;
                 int p = argb[sy * sw + sx];
                 if ((p >>> 24) == 0) {
                     continue;
@@ -113,13 +122,35 @@ public final class Canvas {
     }
 
     public void blitSprite(Assets.Sprite sprite, int dx, int dy, int dw, int dh, boolean transparent) {
+        blitSprite(sprite, dx, dy, dw, dh, transparent, false);
+    }
+
+    void blitSprite(Assets.Sprite sprite, int dx, int dy, int dw, int dh, boolean transparent, boolean mirror) {
         if (sprite == null) {
             return;
         }
         if (sprite.indexed() != null) {
-            blitIndexed(sprite.indexed(), 96, 60, dx, dy, dw, dh, transparent);
+            blitIndexed(sprite.indexed(), sprite.width(), sprite.height(), dx, dy, dw, dh, transparent, mirror);
         } else if (sprite.rgb() != null) {
-            blitRgb(sprite.rgb(), sprite.width(), sprite.height(), dx, dy, dw, dh);
+            blitRgb(sprite.rgb(), sprite.width(), sprite.height(), dx, dy, dw, dh, mirror);
+        }
+    }
+
+    /** FUN_2549_0425: добавляет цветовые плоскости только под непрозрачными пикселями отряда. */
+    void blitSilhouette(Assets.Sprite sprite, int dx, int dy, boolean mirror, int mask) {
+        if (sprite == null) {
+            return;
+        }
+        int w = sprite.width();
+        for (int y = Math.max(0, -dy); y < Math.min(sprite.height(), H - dy); y++) {
+            for (int x = Math.max(0, -dx); x < Math.min(w, W - dx); x++) {
+                int src = y * w + (mirror ? w - 1 - x : x);
+                boolean solid = sprite.indexed() != null
+                        ? sprite.indexed()[src] != TRANSPARENT : (sprite.rgb()[src] >>> 24) != 0;
+                if (solid) {
+                    pixels[(dy + y) * W + dx + x] |= EGA[mask];
+                }
+            }
         }
     }
 

@@ -21,12 +21,10 @@ import core.legacy.SaveImporter;
 import core.legacy.TroopRecords;
 import core.model.Army;
 import core.model.Hero;
-import core.model.Spell;
 import core.model.TroopType;
 import core.model.WeeklyUpkeep;
 import core.model.WorldMap;
 import core.model.battle.Battle;
-import core.model.battle.BattleStack;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -40,7 +38,7 @@ import java.util.stream.Stream;
 public final class MalgrimiaGame extends ApplicationAdapter {
     private enum View { START, MAP, BATTLE, VICTORY, DEFEAT }
 
-    private enum Dialog { NONE, HERO_STATUS, CONTINENT_MAP, TOWN, DWELLING, CONFIRM_FORTRESS, CONFIRM_AMBUSH, RETREAT, REORDER }
+    private enum Dialog { NONE, HERO_STATUS, CONTINENT_MAP, TOWN, DWELLING, CONFIRM_FORTRESS, CONFIRM_AMBUSH, REORDER }
 
     /** Экраны диалога города (меню 1..7 и подэкраны оригинала). */
     private enum TownScreen { MENU, CONTRACT, CASTLE, WORKERS, MARKET, QUANTITY }
@@ -63,7 +61,6 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     private Path autosavePath;
     private Campaign campaign;
     private Campaign.WeekReport weekReport;
-    private Battle battle;
     private View view = View.START;
     private Dialog dialog = Dialog.NONE;
     private boolean showFullMap;
@@ -81,13 +78,8 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     private int saveIndex;
     private Campaign.Worker pendingWorker;
 
-    private int battleMode;
-    private int cursorX;
-    private int cursorY;
-    private Spell pendingSpell;
-    private BattleStack spellTarget;
-    private final List<Spell> spellList = new ArrayList<>();
-    private int spellIndex;
+    private BattleController battleController;
+    private float blinkTime;
     private int reorderSel;
     private int reorderMark = -1;
 
@@ -122,7 +114,7 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         switch (view) {
             case START -> drawStart();
             case MAP -> drawMap();
-            case BATTLE -> drawBattle();
+            case BATTLE -> BattleRenderer.draw(canvas, assets, battleController, blinkTime < 0.48f);
             case VICTORY -> drawEnd(true);
             case DEFEAT -> drawEnd(false);
         }
@@ -682,21 +674,16 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     }
 
     private void setupBattle(Battle b) {
-        battle = b;
-        battleMode = 0;
-        pendingSpell = null;
-        spellTarget = null;
-        spellList.clear();
+        battleController = new BattleController(b);
+        blinkTime = 0;
         dialog = Dialog.NONE;
         view = View.BATTLE;
-        cursorX = 0;
-        cursorY = 0;
-        statusMessage = campaign.lastMessage();
         checkBattleEnd();
     }
 
     private void checkBattleEnd() {
-        if (battle == null || !battle.over()) {
+        Battle battle = battleController.battle;
+        if (!battle.over() || battleController.animation.active()) {
             return;
         }
         campaign.finishBattle(battle);
@@ -706,10 +693,7 @@ public final class MalgrimiaGame extends ApplicationAdapter {
 
     /** Общий переход после боя и загрузки предбоевого сохранения. */
     private void showCampaignState() {
-        battle = null;
-        battleMode = 0;
-        pendingSpell = null;
-        spellTarget = null;
+        battleController = null;
         pendingWorker = null;
         dialogId = null;
         dialog = Dialog.NONE;
@@ -730,279 +714,18 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     // ---------------------------------------------------------------- бой: ввод
 
     private void handleBattleInput() {
-        if (battle == null) {
-            showCampaignState();
-            return;
-        }
-        if (battle.over()) {
+        float delta = Gdx.graphics.getDeltaTime();
+        if (battleController.animation.active()) {
+            battleController.animation.advance(delta);
+            blinkTime = 0;
             checkBattleEnd();
             return;
         }
-        if (dialog == Dialog.RETREAT) {
-            if (key(Input.Keys.ENTER)) {
-                battle.retreat();
-                dialog = Dialog.NONE;
-                checkBattleEnd();
-            } else if (key(Input.Keys.ESCAPE)) {
-                dialog = Dialog.NONE;
-            }
-            return;
-        }
-        if (battleMode == 3) {
-            handleSpellMenuInput();
-            return;
-        }
-        if (battleMode != 0) {
-            handleCursorInput();
-            return;
-        }
-        if (key(Input.Keys.ESCAPE) || key(Input.Keys.R)) {
-            dialog = Dialog.RETREAT;
-            return;
-        }
-        if (battle.state() != Battle.State.HERO_TURN) {
-            return;
-        }
-        BattleStack cur = battle.current();
-        if (key(Input.Keys.UP)) {
-            if (cur != null) {
-                battle.move(0, -1);
-                checkBattleEnd();
-            }
-        } else if (key(Input.Keys.DOWN)) {
-            if (cur != null) {
-                battle.move(0, 1);
-                checkBattleEnd();
-            }
-        } else if (key(Input.Keys.LEFT)) {
-            if (cur != null) {
-                battle.move(-1, 0);
-                checkBattleEnd();
-            }
-        } else if (key(Input.Keys.RIGHT)) {
-            if (cur != null) {
-                battle.move(1, 0);
-                checkBattleEnd();
-            }
-        } else if (key(Input.Keys.S)) {
-            if (cur != null && cur.shots > 0) {
-                battleMode = 1;
-                placeCursorOnEnemy();
-                statusMessage = "Выстрел: стрелки — цель, Enter — огонь, Esc — отмена";
-            } else {
-                statusMessage = "У этого стека нет выстрелов";
-            }
-        } else if (key(Input.Keys.F)) {
-            if (cur != null && cur.type.flying()) {
-                battleMode = 2;
-                cursorX = cur.x;
-                cursorY = cur.y;
-                statusMessage = "Полёт: стрелки — клетка, Enter — лететь, Esc — отмена";
-            } else {
-                statusMessage = "Этот стек не летает";
-            }
-        } else if (key(Input.Keys.U)) {
-            if (battle.spellAvailable()) {
-                openSpellMenu();
-            } else {
-                statusMessage = battle.spellAvailable() ? "Нет боевых заклинаний" : "Магия в этом ходу недоступна";
-            }
-        } else if (key(Input.Keys.E) || key(Input.Keys.SPACE)) {
-            if (cur != null) {
-                battle.pass();
-                checkBattleEnd();
-            }
-        } else if (key(Input.Keys.B)) {
-            if (battle.deployReserve()) {
-                statusMessage = "Резерв введён в бой";
-            } else {
-                statusMessage = "Резерв недоступен";
-            }
-        } else if (key(Input.Keys.TAB)) {
-            cycleHeroStack();
-        }
-    }
-
-    private void cycleHeroStack() {
-        List<BattleStack> heroes = battle.heroes();
-        if (heroes.isEmpty()) {
-            return;
-        }
-        int curIdx = heroes.indexOf(battle.current());
-        for (int k = 1; k <= heroes.size(); k++) {
-            BattleStack s = heroes.get((curIdx + k + heroes.size()) % heroes.size());
-            if (battle.select(s)) {
-                statusMessage = "Выбран стек: " + s.type.name();
-                return;
-            }
-        }
-        statusMessage = "Других стеков для хода нет";
-    }
-
-    private void openSpellMenu() {
-        spellList.clear();
-        for (Spell sp : Spell.values()) {
-            if (sp.isBattle() && campaign.hero().spells.count(sp) > 0) {
-                spellList.add(sp);
-            }
-        }
-        if (spellList.isEmpty()) {
-            statusMessage = "Нет боевых заклинаний";
-            return;
-        }
-        battleMode = 3;
-        spellIndex = 0;
-        statusMessage = "Магия: стрелки — выбор, Enter — применить, Esc — отмена";
-    }
-
-    private void handleSpellMenuInput() {
-        if (key(Input.Keys.ESCAPE) || spellList.isEmpty()) {
-            battleMode = 0;
-            return;
-        }
-        if (key(Input.Keys.UP)) {
-            spellIndex = (spellIndex + spellList.size() - 1) % spellList.size();
-        } else if (key(Input.Keys.DOWN)) {
-            spellIndex = (spellIndex + 1) % spellList.size();
-        } else if (key(Input.Keys.ENTER)) {
-            pendingSpell = spellList.get(spellIndex);
-            spellTarget = null;
-            battleMode = 4;
-            if (pendingSpell.onOwnStack()) {
-                placeCursorOnOwn();
-            } else {
-                placeCursorOnEnemy();
-            }
-            statusMessage = pendingSpell.title + ": выберите цель";
-        }
-    }
-
-    private void handleCursorInput() {
-        if (key(Input.Keys.ESCAPE)) {
-            battleMode = 0;
-            pendingSpell = null;
-            spellTarget = null;
-            statusMessage = "";
-            return;
-        }
-        if (key(Input.Keys.UP)) {
-            cursorY = Math.max(0, cursorY - 1);
-        } else if (key(Input.Keys.DOWN)) {
-            cursorY = Math.min(Battle.ROWS - 1, cursorY + 1);
-        } else if (key(Input.Keys.LEFT)) {
-            cursorX = Math.max(0, cursorX - 1);
-        } else if (key(Input.Keys.RIGHT)) {
-            cursorX = Math.min(Battle.COLS - 1, cursorX + 1);
-        }
-        if (!key(Input.Keys.ENTER)) {
-            return;
-        }
-        switch (battleMode) {
-            case 1 -> {
-                BattleStack t = battle.at(cursorX, cursorY);
-                if (t != null && t.enemy && battle.shoot(t)) {
-                    battleMode = 0;
-                    statusMessage = "";
-                    checkBattleEnd();
-                } else {
-                    statusMessage = "Цельтесь во врага";
-                }
-            }
-            case 2 -> {
-                if (battle.fly(cursorX, cursorY)) {
-                    battleMode = 0;
-                    statusMessage = "";
-                    checkBattleEnd();
-                } else {
-                    statusMessage = "Клетка занята или недоступна";
-                }
-            }
-            case 4 -> castAtCursor();
-            case 5 -> {
-                if (battle.cast(pendingSpell, spellTarget, cursorX, cursorY)) {
-                    battleMode = 0;
-                    pendingSpell = null;
-                    spellTarget = null;
-                    statusMessage = "";
-                    checkBattleEnd();
-                } else {
-                    statusMessage = "Нужна свободная клетка";
-                }
-            }
-            default -> battleMode = 0;
-        }
-    }
-
-    private void castAtCursor() {
-        BattleStack t = battle.at(cursorX, cursorY);
-        if (t == null || !t.alive()) {
-            statusMessage = "Нужна цель";
-            return;
-        }
-        if (pendingSpell.onOwnStack() && t.enemy) {
-            statusMessage = "Нужен свой отряд";
-            return;
-        }
-        if (!pendingSpell.onOwnStack() && !t.enemy) {
-            statusMessage = "Нужен отряд врага";
-            return;
-        }
-        if (pendingSpell == Spell.TELEPORT) {
-            spellTarget = t;
-            battleMode = 5;
-            placeCursorOnFree();
-            statusMessage = "ТЕЛЕПОРТ: выберите свободную клетку";
-            return;
-        }
-        if (battle.cast(pendingSpell, t, cursorX, cursorY)) {
-            battleMode = 0;
-            pendingSpell = null;
-            statusMessage = "";
+        blinkTime = (blinkTime + delta) % 0.7f;
+        if (key(Input.Keys.ANY_KEY)) {
+            blinkTime = 0;
+            battleController.poll(MalgrimiaGame::key);
             checkBattleEnd();
-        } else {
-            statusMessage = "Заклинание не сработало";
-        }
-    }
-
-    private void placeCursorOnEnemy() {
-        for (BattleStack s : battle.enemies()) {
-            if (s.alive()) {
-                cursorX = s.x;
-                cursorY = s.y;
-                return;
-            }
-        }
-        cursorX = Battle.COLS - 1;
-        cursorY = 0;
-    }
-
-    private void placeCursorOnOwn() {
-        BattleStack cur = battle.current();
-        if (cur != null && cur.alive()) {
-            cursorX = cur.x;
-            cursorY = cur.y;
-            return;
-        }
-        for (BattleStack s : battle.heroes()) {
-            if (s.alive()) {
-                cursorX = s.x;
-                cursorY = s.y;
-                return;
-            }
-        }
-        cursorX = 0;
-        cursorY = 0;
-    }
-
-    private void placeCursorOnFree() {
-        for (int y = 0; y < Battle.ROWS; y++) {
-            for (int x = 0; x < Battle.COLS; x++) {
-                if (battle.free(x, y)) {
-                    cursorX = x;
-                    cursorY = y;
-                    return;
-                }
-            }
         }
     }
 
@@ -1608,185 +1331,6 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         if (!statusMessage.isEmpty()) {
             canvas.text(truncate(statusMessage, 59), 82, 280, Canvas.CYAN);
         }
-    }
-
-    // ---------------------------------------------------------------- отрисовка: бой
-
-    private void drawBattle() {
-        canvas.clear(0x000022);
-        for (int y = 0; y < Battle.ROWS; y++) {
-            for (int x = 0; x < Battle.COLS; x++) {
-                int cx = x * 80;
-                int cy = 40 + y * 56;
-                canvas.fillRect(cx, cy, 80, 56, (x + y) % 2 == 0 ? 0x000044 : 0x000066);
-                canvas.rect(cx, cy, 80, 56, 0x333333);
-            }
-        }
-        BattleStack cur = battle.current();
-        if (battle.state() == Battle.State.HERO_TURN && cur != null && cur.alive()) {
-            canvas.rect(cur.x * 80, 40 + cur.y * 56, 80, 56, Canvas.YELLOW);
-        }
-        for (BattleStack s : battle.heroes()) {
-            drawStack(s);
-        }
-        for (BattleStack s : battle.enemies()) {
-            drawStack(s);
-        }
-        if (battleMode != 0 && battleMode != 3) {
-            int cx = cursorX * 80;
-            int cy = 40 + cursorY * 56;
-            canvas.rect(cx + 2, cy + 2, 76, 52, Canvas.CYAN);
-            canvas.rect(cx + 3, cy + 3, 74, 50, Canvas.CYAN);
-        }
-        drawBattlePanel();
-        drawBattleBottom();
-        if (battleMode == 3) {
-            drawSpellMenu();
-        }
-        if (dialog == Dialog.RETREAT) {
-            panel(140, 120, 360, 100);
-            canvas.text("Сдаться и закончить поход?", 152, 132, Canvas.RED);
-            canvas.text("Любое поражение на Мальгримии — конец игры.", 152, 146, Canvas.GRAY);
-            canvas.text("Enter - да, Esc - нет", 152, 176, Canvas.GREEN);
-        }
-    }
-
-    private void drawStack(BattleStack s) {
-        if (!s.alive()) {
-            return;
-        }
-        int cx = s.x * 80;
-        int cy = 40 + s.y * 56;
-        Assets.Sprite sp = assets.troopSprite(s.type.id());
-        if (sp != null) {
-            canvas.blitSprite(sp, cx + 2, cy + 1, 76, 52, true);
-        } else {
-            canvas.fillRect(cx + 6, cy + 6, 68, 44, s.enemy ? 0xAA0000 : 0x0000AA);
-        }
-        String cnt = String.valueOf(s.count);
-        canvas.fillRect(cx + 2, cy + 43, cnt.length() * 8 + 3, 11, Canvas.BLACK);
-        canvas.text(cnt, cx + 4, cy + 45, s.enemy ? Canvas.RED : Canvas.WHITE);
-        if (s.outOfControl) {
-            canvas.text("!", cx + 66, cy + 3, Canvas.RED);
-        }
-        if (s.bound) {
-            canvas.text("П", cx + 2, cy + 3, Canvas.CYAN);
-        }
-    }
-
-    private void drawBattlePanel() {
-        canvas.fillRect(480, 0, 160, 350, Canvas.BLACK);
-        canvas.rect(480, 0, 160, 350, Canvas.GRAY);
-        int x = 486;
-        int y = 6;
-        canvas.text("БОЙ", x, y, Canvas.YELLOW);
-        y += 11;
-        String gid = campaign.pendingGarrison();
-        Content.Garrison g = gid == null ? null : content.balance().garrisons().get(gid);
-        canvas.text(truncate(g != null ? g.title() : (gid == null ? "" : gid), 19), x, y, Canvas.CYAN);
-        y += 11;
-        canvas.text("Ход: " + (battle.state() == Battle.State.HERO_TURN ? "герой" : "враг"), x, y, Canvas.WHITE);
-        y += 11;
-        BattleStack cur = battle.current();
-        if (cur != null) {
-            canvas.text("Стек: " + truncate(cur.type.name(), 18), x, y, Canvas.YELLOW);
-            y += 10;
-            canvas.text("Воинов: " + cur.count, x, y, Canvas.WHITE);
-            y += 10;
-            canvas.text("HP: " + cur.pool + " (" + cur.type.hp() + ")", x, y, Canvas.WHITE);
-            y += 10;
-            canvas.text("Выстр. " + cur.shots + " Ходы " + cur.movesLeft, x, y, Canvas.WHITE);
-            y += 10;
-            canvas.text("Ответы: " + cur.retaliations, x, y, Canvas.WHITE);
-            y += 10;
-            if (cur.outOfControl) {
-                canvas.text("НЕ СЛУШАЕТСЯ!", x, y, Canvas.RED);
-                y += 10;
-            }
-            if (cur.bound) {
-                canvas.text("ОПУТАНЫ", x, y, Canvas.CYAN);
-                y += 10;
-            }
-        } else {
-            y += 30;
-        }
-        canvas.text("Резерв: " + battle.reserve().size(), x, y, Canvas.GRAY);
-        y += 11;
-        canvas.text("Врагов: " + battle.enemies().stream().filter(BattleStack::alive).count(), x, y, Canvas.GRAY);
-        y += 12;
-        canvas.text("Магия (U):", x, y, Canvas.CYAN);
-        y += 10;
-        int shown = 0;
-        for (Spell sp : Spell.values()) {
-            int c = campaign.hero().spells.count(sp);
-            if (sp.isBattle() && c > 0 && shown < 5) {
-                canvas.text(truncate(sp.title + " x" + c, 19), x, y, Canvas.WHITE);
-                y += 10;
-                shown++;
-            }
-        }
-        if (shown == 0) {
-            canvas.text("нет", x, y, Canvas.DARK_GRAY);
-            y += 10;
-        }
-        y += 4;
-        canvas.text("Стрелки - идти/удар", x, y, Canvas.GRAY);
-        y += 10;
-        canvas.text("S - выстрел  F - полёт", x, y, Canvas.GRAY);
-        y += 10;
-        canvas.text("E - пропуск  B - резерв", x, y, Canvas.GRAY);
-        y += 10;
-        canvas.text("Tab - другой стек", x, y, Canvas.GRAY);
-        y += 10;
-        canvas.text("R/Esc - сдаться", x, y, Canvas.GRAY);
-    }
-
-    private void drawBattleBottom() {
-        canvas.fillRect(0, 320, 640, 30, Canvas.BLACK);
-        canvas.rect(0, 320, 640, 30, Canvas.GRAY);
-        String first = statusMessage;
-        int col = Canvas.YELLOW;
-        if (battleMode == 1) {
-            first = "Выстрел: стрелки — цель, Enter — огонь, Esc — отмена";
-            col = Canvas.CYAN;
-        } else if (battleMode == 2) {
-            first = "Полёт: стрелки — клетка, Enter — лететь, Esc — отмена";
-            col = Canvas.CYAN;
-        } else if (battleMode == 4 || battleMode == 5) {
-            first = pendingSpell == null ? "" : pendingSpell.title + ": стрелки — цель, Enter — применить";
-            col = Canvas.CYAN;
-        }
-        if (first == null || first.isEmpty()) {
-            List<String> log = battle.log();
-            if (!log.isEmpty()) {
-                first = log.get(log.size() - 1);
-                col = Canvas.GRAY;
-            }
-        }
-        canvas.text(truncate(first == null ? "" : first, 78), 4, 323, col);
-        List<String> log = battle.log();
-        if (log.size() >= 2) {
-            canvas.text(truncate(log.get(log.size() - 2), 78), 4, 337, Canvas.GRAY);
-        }
-    }
-
-    private void drawSpellMenu() {
-        panel(100, 70, 440, 220);
-        canvas.text("Боевые заклинания", 112, 80, Canvas.YELLOW);
-        canvas.text("Сила магии: " + campaign.hero().magicPower, 112, 94, Canvas.CYAN);
-        int y = 112;
-        for (int i = 0; i < spellList.size() && i < 10; i++) {
-            Spell sp = spellList.get(i);
-            String line = sp.title + "  x" + campaign.hero().spells.count(sp);
-            if (i == spellIndex) {
-                canvas.fillRect(106, y - 2, 428, 12, Canvas.DARK_BLUE);
-                canvas.text(line, 112, y, Canvas.YELLOW);
-            } else {
-                canvas.text(line, 112, y, Canvas.WHITE);
-            }
-            y += 13;
-        }
-        canvas.text("Стрелки - выбор, Enter - применить, Esc - отмена", 112, 270, Canvas.GREEN);
     }
 
     private static String truncate(String s, int max) {

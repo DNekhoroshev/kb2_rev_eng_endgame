@@ -16,9 +16,18 @@ public final class BattleStack {
     public int x = -1;
     public int y = -1;
     public boolean acted;
+    public boolean flew;
     public boolean outOfControl;
     public boolean bound;
     public int infection;
+
+    /** Положение и состояние отряда на момент события, до следующих действий ИИ. */
+    public record Snapshot(TroopType type, boolean enemy, int x, int y, int count, boolean outOfControl, boolean bound) {
+    }
+
+    public Snapshot snapshot() {
+        return new Snapshot(type, enemy, x, y, count, outOfControl, bound);
+    }
 
     public BattleStack(TroopType type, int count, boolean enemy, int slot) {
         this.type = type;

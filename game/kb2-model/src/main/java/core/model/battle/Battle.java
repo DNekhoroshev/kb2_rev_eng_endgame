@@ -9,7 +9,9 @@ import core.model.TroopCatalog;
 import core.model.TroopType;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Пошаговый бой на поле 6×5 (FUN_1ece_5946). Игрок отдаёт приказы текущему стеку; когда все его стеки
@@ -24,15 +26,21 @@ public final class Battle {
     public record Enemy(TroopType type, int count) {
     }
 
+    /** За один ход могут погибнуть несколько отрядов, а их клетки — занять другие. */
+    public record Elimination(BattleStack.Snapshot fallen, List<BattleStack.Snapshot> survivors, String report) {
+    }
+
     private final List<BattleStack> heroes = new ArrayList<>();
     private final List<BattleStack> enemies = new ArrayList<>();
     private final List<BattleStack> reserve = new ArrayList<>();
     private final List<String> log = new ArrayList<>();
+    private final List<Elimination> eliminations = new ArrayList<>();
     private final List<BattleRule> rules;
     private final int[] shieldUsed = new int[256];
     private final BattleSettings settings;
     private final SpellBook spells;
     private final Rng rng;
+    private final BattleField field;
 
     private State state = State.HERO_TURN;
     private BattleStack current;
@@ -46,6 +54,7 @@ public final class Battle {
         this.spells = spells;
         this.rules = List.copyOf(rules);
         this.rng = rng;
+        this.field = new BattleField(rng);
         for (int i = 0; i < Army.SIZE; i++) {
             Army.Stack s = army.get(i);
             if (s == null) {
@@ -54,20 +63,20 @@ public final class Battle {
             BattleStack b = new BattleStack(troops.get(s.type()), s.count(), false, i);
             if (i < Army.FRONT) {
                 b.x = 0;
-                b.y = i;
+                b.y = heroes.size();
                 heroes.add(b);
             } else {
                 reserve.add(b);
             }
         }
-        int y = 0;
         for (Enemy e : foes) {
-            if (y == ROWS) {
+            int slot = enemies.size();
+            if (slot == ROWS) {
                 break;
             }
-            BattleStack b = new BattleStack(e.type(), e.count(), true, y);
+            BattleStack b = new BattleStack(e.type(), e.count(), true, slot);
             b.x = COLS - 1;
-            b.y = y++;
+            b.y = ROWS - 1 - slot;
             enemies.add(b);
         }
     }
@@ -101,6 +110,14 @@ public final class Battle {
         return current;
     }
 
+    public BattleField field() {
+        return field;
+    }
+
+    public int spellCount(Spell spell) {
+        return spells.count(spell);
+    }
+
     public List<BattleStack> heroes() {
         return heroes;
     }
@@ -115,6 +132,10 @@ public final class Battle {
 
     public List<String> log() {
         return log;
+    }
+
+    public List<Elimination> eliminations() {
+        return Collections.unmodifiableList(eliminations);
     }
 
     public int enemyTurns() {
@@ -144,7 +165,7 @@ public final class Battle {
     }
 
     public boolean free(int x, int y) {
-        return x >= 0 && y >= 0 && x < COLS && y < ROWS && at(x, y) == null;
+        return field.passable(x, y) && at(x, y) == null;
     }
 
     public List<int[]> freeAround(int x, int y) {
@@ -163,7 +184,7 @@ public final class Battle {
 
     /** Выбрать другой ещё не ходивший стек. */
     public boolean select(BattleStack s) {
-        if (state != State.HERO_TURN || s.enemy || !s.alive() || s.acted || s.outOfControl) {
+        if (state != State.HERO_TURN || !heroes.contains(s) || !s.alive() || s.acted || s.outOfControl) {
             return false;
         }
         current = s;
@@ -178,7 +199,7 @@ public final class Battle {
         BattleStack s = current;
         int x = s.x + dx;
         int y = s.y + dy;
-        if (x < 0 || y < 0 || x >= COLS || y >= ROWS) {
+        if (!field.passable(x, y)) {
             return false;
         }
         BattleStack target = at(x, y);
@@ -208,15 +229,23 @@ public final class Battle {
         return true;
     }
 
-    /** Перелёт в свободную клетку; тратит весь ход стека. */
+    /** Один перелёт за ход отряда, без расхода шагов и заклинаний. */
     public boolean fly(int x, int y) {
-        if (state != State.HERO_TURN || !current.type.flying() || !free(x, y)) {
+        if (state != State.HERO_TURN || !current.type.flying() || current.flew || !free(x, y)) {
             return false;
         }
         current.x = x;
         current.y = y;
-        finish(current);
+        current.flew = true;
         return true;
+    }
+
+    /** E передаёт ход всей армии, пробел пропускает действие одного отряда. */
+    public void endHeroTurn() {
+        if (state == State.HERO_TURN) {
+            heroes.forEach(s -> s.acted = true);
+            advance();
+        }
     }
 
     public void pass() {
@@ -318,6 +347,7 @@ public final class Battle {
             }
             s.retaliations = s.type.retaliations();
             s.movesLeft = s.type.moves();
+            s.flew = false;
             s.acted = s.bound;
             s.bound = false;
             s.outOfControl = !s.type.has(Ability.MURLANT) && s.count > settings.command() / s.type.hp();
@@ -464,7 +494,13 @@ public final class Battle {
     }
 
     private void report(BattleStack def, int killed, long dmg) {
-        message(def.type.name() + ": урон " + dmg + ", погибло " + killed);
+        String report = def.type.name() + ": урон " + dmg + ", погибло " + killed;
+        message(report);
+        if (killed > 0 && !def.alive()) {
+            var survivors = Stream.concat(heroes.stream(), enemies.stream())
+                    .filter(BattleStack::alive).map(BattleStack::snapshot).toList();
+            eliminations.add(new Elimination(def.snapshot(), survivors, report));
+        }
     }
 
     // ---------------------------------------------------------------- итог
