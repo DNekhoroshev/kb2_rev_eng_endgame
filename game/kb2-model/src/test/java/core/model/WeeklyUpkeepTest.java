@@ -28,6 +28,20 @@ class WeeklyUpkeepTest {
     }
 
     @Test
+    void расходыВСтатусеУчитываютРезервИСловоЦеныМурлантовБезСписания() {
+        assertEquals(0, army.statusExpenses(troops));
+        paid(0, 1, 13, 3);
+        paid(9, 1, 13, 3);
+        paid(5, 33, 40_000, 65_535);
+        army.set(6, new Army.Stack(25, 100));
+        troops.put(new TroopType(25, "Мурланты", 10, 1, false, 1, 0, 10, 1, 4, 4,
+                Set.of(Ability.MURLANT), 2).withLifeWeeks(3));
+        assertEquals(131_070_002 + 100 * (512 + 3) / 20, army.statusExpenses(troops));
+        assertEquals(3, troops.get(25).lifeWeeks());
+        assertEquals(131_070_002, settle(200_000_000).paid());
+    }
+
+    @Test
     void округлениеПоСлотамИБольшоеПроизведение() {
         paid(0, 1, 13, 3);
         paid(9, 1, 13, 3);

@@ -69,6 +69,24 @@ public final class Army {
     /** Недельное содержание, {@code count·cost div 20} на слот (FUN_1000_333b). */
     public static long upkeep(Stack s, TroopCatalog troops) {
         TroopType t = troops.get(s.type());
-        return t.has(Ability.MURLANT) ? 0 : (long) s.count() * t.cost() / 20;
+        return t.has(Ability.MURLANT) ? 0 : slotExpense(s, t.cost());
+    }
+
+    private static long slotExpense(Stack stack, int cost) {
+        return (long) stack.count() * cost / 20;
+    }
+
+    /** FUN_1000_20f7 считает все слоты, даже у бесплатных МУРЛАНТОВ читает слово cost целиком. */
+    public long statusExpenses(TroopCatalog troops) {
+        long total = 0;
+        for (Stack stack : slots) {
+            if (stack == null) {
+                continue;
+            }
+            TroopType t = troops.get(stack.type());
+            int cost = t.has(Ability.MURLANT) ? (t.bodyType() << 8) | t.lifeWeeks() : t.cost();
+            total += slotExpense(stack, cost);
+        }
+        return total;
     }
 }

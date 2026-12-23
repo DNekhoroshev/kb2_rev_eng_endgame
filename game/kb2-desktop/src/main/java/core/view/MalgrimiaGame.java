@@ -40,7 +40,7 @@ import java.util.stream.Stream;
 public final class MalgrimiaGame extends ApplicationAdapter {
     private enum View { START, MAP, BATTLE, VICTORY, DEFEAT }
 
-    private enum Dialog { NONE, CONTINENT_MAP, TOWN, DWELLING, CONFIRM_FORTRESS, CONFIRM_AMBUSH, RETREAT, REORDER }
+    private enum Dialog { NONE, HERO_STATUS, CONTINENT_MAP, TOWN, DWELLING, CONFIRM_FORTRESS, CONFIRM_AMBUSH, RETREAT, REORDER }
 
     /** Экраны диалога города (меню 1..7 и подэкраны оригинала). */
     private enum TownScreen { MENU, CONTRACT, CASTLE, WORKERS, MARKET, QUANTITY }
@@ -314,6 +314,8 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         } else if (key(Input.Keys.M)) {
             dialog = Dialog.CONTINENT_MAP;
             showFullMap = false;
+        } else if (key(Input.Keys.V)) {
+            dialog = Dialog.HERO_STATUS;
         } else if (key(Input.Keys.F5)) {
             campaign.saveAutosave();
             statusMessage = "Поход сохранён";
@@ -415,6 +417,11 @@ public final class MalgrimiaGame extends ApplicationAdapter {
 
     private void handleDialogInput() {
         switch (dialog) {
+            case HERO_STATUS -> {
+                if (key(Input.Keys.ANY_KEY)) {
+                    dialog = Dialog.NONE;
+                }
+            }
             case CONTINENT_MAP -> {
                 if (key(Input.Keys.ESCAPE)) {
                     dialog = Dialog.NONE;
@@ -1112,6 +1119,10 @@ public final class MalgrimiaGame extends ApplicationAdapter {
 
     private void drawMap() {
         canvas.clear(0x000000);
+        if (dialog == Dialog.HERO_STATUS) {
+            HeroStatus.draw(canvas, assets, campaign);
+            return;
+        }
         if (dialog == Dialog.REORDER) {
             drawReorderDialog();
             return;
@@ -1297,6 +1308,8 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         }
         y += 10;
         canvas.text("M - карта земли", x, y, Canvas.WHITE);
+        y += 10;
+        canvas.text("V - статус героя", x, y, Canvas.WHITE);
         y += 10;
         canvas.text("F5 - сохранить", x, y, Canvas.GRAY);
         y += 10;

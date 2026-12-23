@@ -30,6 +30,7 @@ class SaveImporterTest {
         byte[] original = bytes.clone();
         ImportedGame game = SaveImporter.load(bytes);
         assertEquals(201, game.murlants().getFirst().lifeWeeks());
+        assertEquals(3, game.murlants().getFirst().bodyType());
         assertArrayEquals(original, bytes);
         assertArrayEquals(original, game.save().raw());
     }

@@ -4,6 +4,7 @@ import core.legacy.LegacyResources;
 import core.legacy.SaveImporter;
 import core.legacy.TroopRecords;
 import core.campaign.malgrimia.Campaign;
+import core.campaign.malgrimia.Content;
 import core.model.WorldMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,6 +21,46 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ViewAssetsTest {
+
+    @Test
+    void статусГерояПоказываетВсеВосемьТекущихЗначений() throws IOException {
+        Campaign c = Campaign.start(SaveImporter.load(LegacyResources.bytes("TESTSAVE.KB2")),
+                Content.load(), TroopRecords.load(), 42, true, null);
+        Assets assets = new Assets();
+        assertEquals(Canvas.W * Canvas.H, assets.screen("STATUS").length);
+        Canvas canvas = new Canvas(assets.font());
+        c.hero().tempAuthority = 100;
+        c.hero().mana = 1;
+        c.hero().tornadoes = 7;
+        HeroStatus.draw(canvas, assets, c);
+        строкаСтатуса(canvas, assets, 30, "21401");
+        строкаСтатуса(canvas, assets, 50, "7365614");
+        строкаСтатуса(canvas, assets, 60, "48500");
+        строкаСтатуса(canvas, assets, 70, "52430");
+        строкаСтатуса(canvas, assets, 90, "32");
+        строкаСтатуса(canvas, assets, 100, "50");
+        строкаСтатуса(canvas, assets, 120, "7");
+        строкаСтатуса(canvas, assets, 130, "2");
+
+        c.hero().gold = 0;
+        c.hero().army.set(0, null);
+        c.state().ancientMapParts = -1;
+        HeroStatus.draw(canvas, assets, c);
+        строкаСтатуса(canvas, assets, 50, "0");
+        строкаСтатуса(canvas, assets, 70, "42430");
+        строкаСтатуса(canvas, assets, 130, "?");
+    }
+
+    private static void строкаСтатуса(Canvas canvas, Assets assets, int y, String expected) {
+        String padded = " ".repeat(10 - expected.length()) + expected;
+        for (int x = 0; x < 80; x++) {
+            for (int row = 0; row < 8; row++) {
+                boolean ink = assets.font().pixel(padded.charAt(x / 8), x % 8, row);
+                assertEquals(ink ? Canvas.WHITE : Canvas.BLACK, canvas.rgbAt(496 + x, y + row),
+                        "Строка " + y + ", ожидается " + expected);
+            }
+        }
+    }
 
     @Test
     void цветаОбзораЗемлиПоОригинальнойПалитре() {

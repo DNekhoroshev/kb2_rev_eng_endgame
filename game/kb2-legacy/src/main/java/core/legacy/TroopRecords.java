@@ -72,7 +72,7 @@ public final class TroopRecords {
         boolean murlant = id >= ORIGINAL_TYPES;
         int shield = id == 23 ? 6 : id == 24 || murlant ? 4 : 0;
         return new TroopType(id, name, murlant ? 10 : cost, moves, (flags & 0x80) != 0, flags >> 5 & 3, flags & 31,
-                hp, attack, shield, murlant ? cost & 0xFF : 0, abilities(id));
+                hp, attack, shield, murlant ? cost & 0xFF : 0, abilities(id), murlant ? cost >>> 8 : 0);
     }
 
     private static EnumSet<Ability> abilities(int id) {

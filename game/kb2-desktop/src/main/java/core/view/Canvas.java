@@ -37,6 +37,10 @@ public final class Canvas {
         java.util.Arrays.fill(pixels, rgb & 0xFFFFFF);
     }
 
+    int rgbAt(int x, int y) {
+        return pixels[y * W + x];
+    }
+
     public void fillRect(int x, int y, int w, int h, int rgb) {
         int x0 = Math.max(0, x);
         int y0 = Math.max(0, y);

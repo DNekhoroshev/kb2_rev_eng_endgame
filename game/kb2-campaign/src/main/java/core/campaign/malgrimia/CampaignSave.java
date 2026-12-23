@@ -2,6 +2,7 @@ package core.campaign.malgrimia;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import core.model.AncientMap;
 import core.model.Army;
 import core.model.Hero;
 import core.model.Spell;
@@ -46,6 +47,7 @@ public final class CampaignSave {
         public List<TroopType> originalTroops = new ArrayList<>();
         public List<TroopType> murlants = new ArrayList<>();
         public boolean trial;
+        public int ancientMapParts = -1;
         public long scale;
         public int x;
         public int y;
@@ -127,6 +129,7 @@ public final class CampaignSave {
         d.originalTroops = new ArrayList<>(s.originalTroops);
         d.murlants = new ArrayList<>(s.murlants);
         d.trial = s.trial;
+        d.ancientMapParts = s.ancientMapParts;
         d.scale = s.scale;
         d.x = s.x;
         d.y = s.y;
@@ -213,6 +216,8 @@ public final class CampaignSave {
         s.originalTroops = d.originalTroops != null ? new ArrayList<>(d.originalTroops) : new ArrayList<>();
         s.murlants = d.murlants != null ? new ArrayList<>(d.murlants) : new ArrayList<>();
         s.trial = d.trial;
+        // До появления окна статуса число частей можно восстановить только для полного похода.
+        s.ancientMapParts = d.ancientMapParts < 0 && !d.trial ? AncientMap.TOTAL : d.ancientMapParts;
         s.scale = d.scale;
         s.x = d.x;
         s.y = d.y;

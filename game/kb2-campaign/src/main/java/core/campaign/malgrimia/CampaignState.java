@@ -17,6 +17,8 @@ public final class CampaignState {
     public List<TroopType> originalTroops = new ArrayList<>();
     public List<TroopType> murlants = new ArrayList<>();
     public boolean trial;
+    /** Число частей древней карты при высадке. В старых пробных походах неизвестно. */
+    public int ancientMapParts = -1;
     /** Масштаб сил врага, фиксируется при высадке. */
     public long scale;
     public int x;

@@ -148,6 +148,7 @@ public final class Campaign {
         st.originalTroops = new ArrayList<>(originalTroops);
         st.murlants = new ArrayList<>(g.murlants());
         st.trial = trial;
+        st.ancientMapParts = g.ancientMap().parts();
         st.scale = Math.max(content.balance().minScale(), st.hero.authority);
         Content.Point start = content.map().start();
         st.x = start.x();

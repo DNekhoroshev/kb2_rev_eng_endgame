@@ -1,5 +1,6 @@
 package core.campaign.malgrimia;
 
+import com.google.gson.JsonParser;
 import core.legacy.ImportedGame;
 import core.model.AncientMap;
 import core.model.Army;
@@ -26,6 +27,27 @@ class CampaignFlowTest {
 
     private static Campaign trial() throws IOException {
         return Campaign.start(TestSupport.dima(), Content.load(), TestSupport.originalTroops(), 42, true, null);
+    }
+
+    @Test
+    void частиДревнейКартыНеЗависятОтКартыЗемли(@TempDir Path dir) throws IOException {
+        Campaign c = trial();
+        assertEquals(2, c.state().ancientMapParts);
+        c.move(0, -1);
+        c.move(0, -1);
+        c.move(0, -1);
+        assertTrue(c.buyContinentMap());
+        Path path = dir.resolve("autosave.json");
+        CampaignSave.write(path, c.state());
+        assertEquals(2, CampaignSave.read(path).ancientMapParts);
+
+        var old = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+        old.remove("ancientMapParts");
+        Files.writeString(path, old.toString());
+        assertEquals(-1, CampaignSave.read(path).ancientMapParts);
+        old.addProperty("trial", false);
+        Files.writeString(path, old.toString());
+        assertEquals(5, CampaignSave.read(path).ancientMapParts);
     }
 
     private static void findCell(Campaign c, java.util.function.IntPredicate want, int[] out) {
@@ -199,6 +221,7 @@ class CampaignFlowTest {
         ImportedGame complete = new ImportedGame(g.hero(), new AncientMap(5, all, all), 3, g.hostState(),
                 g.openedContinents(), g.legacyWeeks(), g.troopOfWeek(), g.murlants(), g.save());
         Campaign c = Campaign.start(complete, Content.load(), TestSupport.originalTroops(), 42, false, null);
+        assertEquals(5, c.state().ancientMapParts);
         Hero hero = c.hero();
         for (int i = 0; i < Army.SIZE; i++) {
             hero.army.set(i, null);
