@@ -56,6 +56,18 @@ public final class Army {
         return false;
     }
 
+    /** Первое свободное место напротив выбранного отряда, в резерве или в расчёте. */
+    public int firstFreeOpposite(int slot) {
+        int start = slot < FRONT ? FRONT : 0;
+        int end = slot < FRONT ? SIZE : FRONT;
+        for (int i = start; i < end; i++) {
+            if (slots[i] == null) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     public void swap(int a, int b) {
         Stack t = slots[a];
         slots[a] = slots[b];

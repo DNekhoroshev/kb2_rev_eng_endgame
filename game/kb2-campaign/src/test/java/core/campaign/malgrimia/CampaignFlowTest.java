@@ -194,6 +194,42 @@ class CampaignFlowTest {
     }
 
     @Test
+    void пирамидаПоказываетОстатокАвторитетаНезависимоОтЦеныИЗапаса() throws IOException {
+        Campaign c = trial();
+        Hero h = c.hero();
+        var naiad = c.catalog().get(30);
+        h.authority = 10L * naiad.hp();
+        h.tempAuthority = 2L * naiad.hp();
+        h.army.set(0, new Army.Stack(30, 2));
+        h.army.set(9, new Army.Stack(30, 3));
+        h.gold = 2L * naiad.cost();
+        c.state().dwellingStock.put("d30", 4);
+        assertEquals(7, c.recruitCapacity(naiad));
+        assertEquals(2, c.maxRecruit("d30"));
+        h.gold *= 10;
+        assertEquals(4, c.maxRecruit("d30"));
+        assertTrue(c.recruit("d30", 4));
+        assertEquals(3, c.recruitCapacity(naiad));
+        assertEquals(0, c.maxRecruit("d30"));
+        h.authority = 0;
+        assertEquals(0, c.recruitCapacity(naiad));
+    }
+
+    @Test
+    void заполненнаяАрмияПринимаетТолькоУжеИмеющийсяТип() throws IOException {
+        Campaign c = trial();
+        for (int i = 0; i < Army.SIZE; i++) {
+            c.hero().army.set(i, new Army.Stack(i, 1));
+        }
+        assertEquals(0, c.maxRecruit("d30"));
+        assertFalse(c.recruit("d30", 1));
+        c.hero().army.set(9, new Army.Stack(30, 1));
+        assertTrue(c.maxRecruit("d30") > 0);
+        assertTrue(c.recruit("d30", 1));
+        assertEquals(2, c.hero().army.get(9).count());
+    }
+
+    @Test
     void dwellingRecruitRespectsStockAuthorityAndGold() throws IOException {
         Campaign c = trial();
         Hero h = c.hero();

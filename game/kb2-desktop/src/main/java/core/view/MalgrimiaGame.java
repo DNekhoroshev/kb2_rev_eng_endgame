@@ -32,13 +32,14 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.IntPredicate;
 import java.util.stream.Stream;
 
 /** Игровой цикл: старт/импорт сейва -> карта Мальгримии -> пошаговый бой -> победа/поражение. */
 public final class MalgrimiaGame extends ApplicationAdapter {
     private enum View { START, MAP, BATTLE, VICTORY, DEFEAT }
 
-    private enum Dialog { NONE, HERO_STATUS, CONTINENT_MAP, TOWN, DWELLING, CONFIRM_FORTRESS, CONFIRM_AMBUSH, REORDER }
+    private enum Dialog { NONE, HERO_STATUS, ARMY, CONTINENT_MAP, TOWN, DWELLING, CONFIRM_FORTRESS, CONFIRM_AMBUSH, REORDER }
 
     /** Экраны диалога города (меню 1..7 и подэкраны оригинала). */
     private enum TownScreen { MENU, CONTRACT, CASTLE, WORKERS, MARKET, QUANTITY }
@@ -65,6 +66,8 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     private Dialog dialog = Dialog.NONE;
     private boolean showFullMap;
     private String dialogId;
+    private DwellingDialog dwelling;
+    private ArmyDialog armyDialog;
     private String statusMessage = "";
     private TownScreen townScreen = TownScreen.MENU;
     private Campaign.ContractOffer townOffer;
@@ -308,6 +311,9 @@ public final class MalgrimiaGame extends ApplicationAdapter {
             showFullMap = false;
         } else if (key(Input.Keys.V)) {
             dialog = Dialog.HERO_STATUS;
+        } else if (key(Input.Keys.A)) {
+            dialog = Dialog.ARMY;
+            armyDialog = new ArmyDialog(campaign);
         } else if (key(Input.Keys.F5)) {
             campaign.saveAutosave();
             statusMessage = "Поход сохранён";
@@ -385,7 +391,8 @@ public final class MalgrimiaGame extends ApplicationAdapter {
             }
             case DWELLING -> {
                 dialog = Dialog.DWELLING;
-                dialogId = r.id();
+                dwelling = new DwellingDialog(campaign, r.id());
+                statusMessage = "";
             }
             case FORTRESS -> {
                 dialog = Dialog.CONFIRM_FORTRESS;
@@ -421,15 +428,17 @@ public final class MalgrimiaGame extends ApplicationAdapter {
                     showFullMap = !showFullMap;
                 }
             }
+            case ARMY -> {
+                if (armyDialog.poll(MalgrimiaGame::key)) {
+                    dialog = Dialog.NONE;
+                    armyDialog = null;
+                }
+            }
             case TOWN -> handleTownInput();
             case DWELLING -> {
-                if (key(Input.Keys.ESCAPE)) {
+                if (dwelling.poll(MalgrimiaGame::key)) {
                     dialog = Dialog.NONE;
-                } else if (key(Input.Keys.ENTER)) {
-                    campaign.recruit(dialogId, 1);
-                    statusMessage = campaign.lastMessage();
-                } else if (key(Input.Keys.M)) {
-                    recruitMax(dialogId);
+                    dwelling = null;
                 }
             }
             case CONFIRM_FORTRESS -> {
@@ -481,29 +490,17 @@ public final class MalgrimiaGame extends ApplicationAdapter {
     // ---------------------------------------------------------------- город: ввод (меню 1..7)
 
     /** Цифра 0..9 с верхнего ряда или цифрового блока; -1 — не нажата. */
-    private static int digitPressed() {
-        int[][] keys = {
-                {Input.Keys.NUM_0, Input.Keys.NUMPAD_0, 0},
-                {Input.Keys.NUM_1, Input.Keys.NUMPAD_1, 1},
-                {Input.Keys.NUM_2, Input.Keys.NUMPAD_2, 2},
-                {Input.Keys.NUM_3, Input.Keys.NUMPAD_3, 3},
-                {Input.Keys.NUM_4, Input.Keys.NUMPAD_4, 4},
-                {Input.Keys.NUM_5, Input.Keys.NUMPAD_5, 5},
-                {Input.Keys.NUM_6, Input.Keys.NUMPAD_6, 6},
-                {Input.Keys.NUM_7, Input.Keys.NUMPAD_7, 7},
-                {Input.Keys.NUM_8, Input.Keys.NUMPAD_8, 8},
-                {Input.Keys.NUM_9, Input.Keys.NUMPAD_9, 9},
-        };
-        for (int[] k : keys) {
-            if (key(k[0]) || key(k[1])) {
-                return k[2];
+    static int digitPressed(IntPredicate pressed) {
+        for (int digit = 0; digit <= 9; digit++) {
+            if (pressed.test(Input.Keys.NUM_0 + digit) || pressed.test(Input.Keys.NUMPAD_0 + digit)) {
+                return digit;
             }
         }
         return -1;
     }
 
     private void handleTownInput() {
-        int digit = digitPressed();
+        int digit = digitPressed(MalgrimiaGame::key);
         switch (townScreen) {
             case MENU -> {
                 if (digit >= 1 && digit <= 7) {
@@ -641,25 +638,6 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         if (digit >= 0 && quantityInput.length() < 4 && !(quantityInput.isEmpty() && digit == 0)) {
             quantityInput += digit;
         }
-    }
-
-    private void recruitMax(String dwellingId) {
-        Content.MapObject d = campaign.object("dwelling", dwellingId);
-        if (d == null) {
-            return;
-        }
-        TroopType t = campaign.catalog().get(d.troop());
-        Hero h = campaign.hero();
-        long limit = h.command() / t.hp();
-        long room = limit - h.army.countOf(t.id());
-        long afford = t.cost() > 0 ? h.gold / t.cost() : Integer.MAX_VALUE;
-        int max = (int) Math.max(0, Math.min(campaign.dwellingStock(dwellingId), Math.min(room, afford)));
-        if (max <= 0) {
-            statusMessage = "Нанять нельзя: запас, золото или предел авторитета";
-            return;
-        }
-        campaign.recruit(dwellingId, max);
-        statusMessage = campaign.lastMessage();
     }
 
     // ---------------------------------------------------------------- бой: переходы
@@ -846,6 +824,10 @@ public final class MalgrimiaGame extends ApplicationAdapter {
             HeroStatus.draw(canvas, assets, campaign);
             return;
         }
+        if (dialog == Dialog.ARMY) {
+            armyDialog.draw(canvas, assets);
+            return;
+        }
         if (dialog == Dialog.REORDER) {
             drawReorderDialog();
             return;
@@ -853,11 +835,14 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         MapViewport view = MapViewport.at(campaign.x(), campaign.y());
         int camX = view.x();
         int camY = view.y();
+        boolean hiring = dialog == Dialog.DWELLING && weekReport == null;
+        int left = hiring ? MapDialogFrame.MAP_X : 0;
+        int top = hiring ? MapDialogFrame.MAP_Y : 0;
         for (int row = 0; row < MapViewport.SIZE; row++) {
             for (int col = 0; col < MapViewport.SIZE; col++) {
                 int wx = camX + col;
                 int wy = camY + row;
-                drawTile(campaign.tileAt(wx, wy), col * 96, row * 60);
+                drawTile(campaign.tileAt(wx, wy), left + col * 96, top + row * 60);
             }
         }
         // объекты-ловушки (видны при магической силе >= 20)
@@ -871,8 +856,8 @@ public final class MalgrimiaGame extends ApplicationAdapter {
                 if (sx < 0 || sy < 0 || sx >= MapViewport.SIZE || sy >= MapViewport.SIZE) {
                     continue;
                 }
-                int px = sx * 96 + 38;
-                int py = sy * 60 + 22;
+                int px = left + sx * 96 + 38;
+                int py = top + sy * 60 + 22;
                 canvas.fillRect(px, py, 20, 18, Canvas.BLACK);
                 canvas.rect(px, py, 20, 18, Canvas.RED);
                 String mark = switch (o.kind() == null ? o.id() : o.kind()) {
@@ -882,6 +867,10 @@ public final class MalgrimiaGame extends ApplicationAdapter {
                 };
                 canvas.text(mark, px + 6, py + 5, Canvas.YELLOW);
             }
+        }
+        if (hiring) {
+            dwelling.draw(canvas, assets);
+            return;
         }
         // герой
         int hx = campaign.x() - camX;
@@ -899,7 +888,6 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         switch (dialog) {
             case CONTINENT_MAP -> ContinentMap.draw(canvas, campaign, showFullMap);
             case TOWN -> drawTownDialog();
-            case DWELLING -> drawDwellingDialog();
             case CONFIRM_FORTRESS -> drawFortressConfirm();
             case CONFIRM_AMBUSH -> drawAmbushConfirm();
             default -> {
@@ -1033,6 +1021,8 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         canvas.text("M - карта земли", x, y, Canvas.WHITE);
         y += 10;
         canvas.text("V - статус героя", x, y, Canvas.WHITE);
+        y += 10;
+        canvas.text("A - армия", x, y, Canvas.WHITE);
         y += 10;
         canvas.text("F5 - сохранить", x, y, Canvas.GRAY);
         y += 10;
@@ -1226,29 +1216,6 @@ public final class MalgrimiaGame extends ApplicationAdapter {
         canvas.text(what, 182, 156, Canvas.WHITE);
         canvas.text((quantityInput.isEmpty() ? "_" : quantityInput), 182, 170, Canvas.CYAN);
         canvas.text("Enter - ок   Esc - отмена", 182, 192, Canvas.GRAY);
-    }
-
-    private void drawDwellingDialog() {
-        Content.MapObject d = campaign.object("dwelling", dialogId);
-        panel(100, 80, 440, 190);
-        if (d == null) {
-            return;
-        }
-        TroopType t = campaign.catalog().get(d.troop());
-        Hero h = campaign.hero();
-        canvas.text("Жилище: " + t.name(), 112, 90, Canvas.YELLOW);
-        canvas.text("Цена " + t.cost() + "  HP " + t.hp() + "  Удар " + t.attack(), 112, 104, Canvas.WHITE);
-        canvas.text("Шаги " + t.moves() + "  Ответы " + t.retaliations() + "  Выстрелы " + t.shots()
-                + (t.flying() ? "  Летает" : ""), 112, 116, Canvas.WHITE);
-        canvas.text("Запас в жилище: " + campaign.dwellingStock(dialogId), 112, 130, Canvas.CYAN);
-        canvas.text("Золото: " + h.gold + "   Предел: " + (h.command() / t.hp()) + "   В армии: "
-                + h.army.countOf(t.id()), 112, 142, Canvas.WHITE);
-        canvas.text("Enter - нанять 1", 112, 164, Canvas.GREEN);
-        canvas.text("M - нанять максимум", 112, 176, Canvas.GREEN);
-        canvas.text("Esc - выйти", 112, 188, Canvas.GRAY);
-        if (!statusMessage.isEmpty()) {
-            canvas.paragraph(statusMessage, 112, 206, 52, 11, Canvas.YELLOW, 4);
-        }
     }
 
     private void drawFortressConfirm() {

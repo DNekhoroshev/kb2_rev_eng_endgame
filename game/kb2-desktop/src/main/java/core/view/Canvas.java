@@ -63,11 +63,19 @@ public final class Canvas {
     }
 
     public void blitIndexed(byte[] src, int sw, int sh, int dx, int dy, int dw, int dh, boolean transparent) {
-        blitIndexed(src, sw, sh, dx, dy, dw, dh, transparent, false);
+        blitIndexed(src, sw, sh, dx, dy, dw, dh, transparent, false, 15);
+    }
+
+    /** Индикаторы карты по FUN_2549_089a используют только выбранные плоскости EGA. */
+    void blitIndicator(Assets.Sprite sprite, int x, int y, int mask) {
+        if (sprite != null) {
+            blitIndexed(sprite.indexed(), sprite.width(), sprite.height(), x, y,
+                    sprite.width(), sprite.height(), false, false, mask);
+        }
     }
 
     private void blitIndexed(byte[] src, int sw, int sh, int dx, int dy, int dw, int dh,
-                             boolean transparent, boolean mirror) {
+                             boolean transparent, boolean mirror, int mask) {
         if (src == null || dw <= 0 || dh <= 0) {
             return;
         }
@@ -87,7 +95,7 @@ public final class Canvas {
                 if (idx > 15 || (transparent && idx == TRANSPARENT)) {
                     continue;
                 }
-                pixels[y * W + x] = EGA[idx];
+                pixels[y * W + x] = EGA[idx & mask];
             }
         }
     }
@@ -130,7 +138,7 @@ public final class Canvas {
             return;
         }
         if (sprite.indexed() != null) {
-            blitIndexed(sprite.indexed(), sprite.width(), sprite.height(), dx, dy, dw, dh, transparent, mirror);
+            blitIndexed(sprite.indexed(), sprite.width(), sprite.height(), dx, dy, dw, dh, transparent, mirror, 15);
         } else if (sprite.rgb() != null) {
             blitRgb(sprite.rgb(), sprite.width(), sprite.height(), dx, dy, dw, dh, mirror);
         }

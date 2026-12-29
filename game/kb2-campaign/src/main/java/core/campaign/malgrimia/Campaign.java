@@ -1311,6 +1311,36 @@ public final class Campaign {
         return state.dwellingStock.getOrDefault(dwellingId, 0);
     }
 
+    /** Строка «Вы можете нанять» в FUN_1968_43a6 учитывает только авторитет и уже нанятых. */
+    public long recruitCapacity(TroopType troop) {
+        Hero h = state.hero;
+        return Math.max(0, h.commandLimit(troop) - h.army.countOf(troop.id()));
+    }
+
+    /** Для быстрого найма дополнительно ограничиваем количество запасом и золотом. */
+    public int maxRecruit(String dwellingId) {
+        Content.MapObject d = object("dwelling", dwellingId);
+        if (d == null || !mapAvailable()) {
+            return 0;
+        }
+        TroopType t = catalog.get(d.troop());
+        if (!canPlaceTroop(t)) {
+            return 0;
+        }
+        long affordable = t.cost() > 0 ? state.hero.gold / t.cost() : Integer.MAX_VALUE;
+        return (int) Math.max(0, Math.min(dwellingStock(dwellingId), Math.min(recruitCapacity(t), affordable)));
+    }
+
+    private boolean canPlaceTroop(TroopType troop) {
+        for (int i = 0; i < Army.SIZE; i++) {
+            Army.Stack stack = state.hero.army.get(i);
+            if (stack == null || stack.type() == troop.id()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Наём в жилище: полная цена, не выше запаса и предела авторитета. */
     public boolean recruit(String dwellingId, int count) {
         if (!mapAvailable() || count <= 0) {
@@ -1333,27 +1363,12 @@ public final class Campaign {
             lastMessage = "Не хватает золота: нужно " + price;
             return false;
         }
-        long limit = h.command() / t.hp();
-        if (h.army.countOf(t.id()) + (long) count > limit) {
-            lastMessage = "Предел авторитета: не более " + limit + " " + t.name();
+        if (count > recruitCapacity(t)) {
+            lastMessage = "Предел авторитета: не более " + h.commandLimit(t) + " " + t.name();
             return false;
         }
-        boolean hasStack = h.army.countOf(t.id()) > 0;
-        if (!hasStack) {
-            boolean free = false;
-            for (int i = 0; i < Army.SIZE; i++) {
-                if (h.army.get(i) == null) {
-                    free = true;
-                    break;
-                }
-            }
-            if (!free) {
-                lastMessage = "Нет свободного слота в армии";
-                return false;
-            }
-        }
         if (!h.army.add(t.id(), count)) {
-            lastMessage = "Не удалось разместить отряд";
+            lastMessage = "Нет свободного слота в армии";
             return false;
         }
         h.gold -= price;
@@ -1520,7 +1535,7 @@ public final class Campaign {
         }
     }
 
-    /** Перестановка отрядов между боями Тёмного замка (слоты 0–4 боевые, 5–9 резерв). */
+    /** Перестановка на карте и между боями Тёмного замка (слоты 0–4 боевые, 5–9 резерв). */
     public boolean swapSlots(int a, int b) {
         if (a < 0 || b < 0 || a >= Army.SIZE || b >= Army.SIZE || a == b || over() || activeBattle != null) {
             return false;

@@ -107,9 +107,29 @@ class ViewAssetsTest {
     }
 
     @Test
+    void наядыИспользуютВстроенныйПрозрачныйСпрайт() throws IOException {
+        var resource = Assets.class.getResource("/assets/malgrimia/troop30.png");
+        assertNotNull(resource);
+        BufferedImage image = ImageIO.read(resource);
+        assertEquals(96, image.getWidth());
+        assertEquals(60, image.getHeight());
+        Assets.Sprite sprite = new Assets().troopSprite(30);
+        assertNotNull(sprite.rgb());
+        int visible = 0;
+        for (int pixel : sprite.rgb()) {
+            int alpha = pixel >>> 24;
+            assertTrue(alpha == 0 || alpha == 255);
+            if (alpha == 255) {
+                visible++;
+            }
+        }
+        assertTrue(visible > 0 && visible < 96 * 60);
+    }
+
+    @Test
     void newMalgrimiaTroopsFallBackToRecoloredSprites() {
         Assets assets = new Assets();
-        for (int id : new int[]{30, 31, 32, 33, 40}) {
+        for (int id : new int[]{31, 32, 33, 40}) {
             Assets.Sprite s = assets.troopSprite(id);
             assertNotNull(s, "спрайт отряда " + id);
             assertNotNull(s.indexed());
@@ -126,7 +146,7 @@ class ViewAssetsTest {
     }
 
     @Test
-    void externalPngOverridesFallbackSprite(@TempDir Path dir) throws IOException {
+    void externalPngOverridesBundledSprite(@TempDir Path dir) throws IOException {
         Path spriteDir = dir.resolve("assets/malgrimia");
         Files.createDirectories(spriteDir);
         BufferedImage img = new BufferedImage(96, 60, BufferedImage.TYPE_INT_ARGB);
